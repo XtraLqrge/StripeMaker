@@ -18,6 +18,13 @@
   min-height: 0;
 }
 
+:root[data-config-position="top"] #workspace { padding-top: calc(var(--config-bar-space) + 1rem); padding-bottom: 2rem; }
+:root[data-config-position="top"] .editorContent { max-height: calc(100dvh - var(--site-nav-height) - var(--config-bar-space) - 4rem); }
+
+@media (max-width: 768px) {
+  :root[data-config-position="right"] #workspace { padding-right: calc(var(--config-bar-width) + 0.5rem); padding-bottom: 1rem; }
+}
+
 .modals { z-index: 1; }
 .editorContent { max-height: calc(100dvh - var(--site-nav-height) - 8rem); }
 
@@ -46,7 +53,7 @@ label { font-size: 0.75rem; }
 .editorContent button, .headsMenu button { padding: 0.25rem 0.4rem; font-size: 0.7rem; }
 .editorContent button:hover, .headsMenu button:enabled:hover { background: var(--selectedColor); }
 button:disabled { cursor: default; opacity: 0.5; }
-h3 { font-family: "Overpass", sans-serif; font-size: 0.8rem; font-weight: 600; }
+h3 { font-family: "Inter", sans-serif; font-size: 0.8rem; font-weight: 600; }
 hr { border: 0; border-top: 1px solid rgba(var(--baseColor), 0.45); margin: 0.75rem 0; }
 
 .headsMenu { width: min(16rem, calc(100vw - 1rem)); max-height: calc(100dvh - var(--site-nav-height) - 5rem); overflow-y: auto; }
@@ -184,7 +191,7 @@ button.scaleHandle:focus-visible, button.roadNode:focus-visible { outline: 2px s
   line-height: 1.45;
 }
 #sheetGuide h3 { margin: 0 0 0.5rem; font-size: 1rem; }
-#sheetGuide h4 { margin: 0.75rem 0 0.25rem; font-family: "Overpass", sans-serif; font-size: 0.8rem; }
+#sheetGuide h4 { margin: 0.75rem 0 0.25rem; font-family: "Inter", sans-serif; font-size: 0.8rem; }
 #sheetGuide p { margin: 0 0 0.5rem; }
 #sheetGuide ol, #sheetGuide ul { margin: 0; padding-left: 1.25rem; }
 #sheetGuide li { margin-bottom: 0.35rem; }
@@ -197,7 +204,7 @@ button.scaleHandle:focus-visible, button.roadNode:focus-visible { outline: 2px s
    handles stay a constant screen size. */
 .roadLayer { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; opacity: var(--drawing-opacity, 1); }
 .roadBand { fill: var(--pavement-color, #3a3b3d); stroke: var(--pavement-color, #3a3b3d); stroke-width: calc(1px / var(--zoom, 1)); }
-.roadBand.preview, .roadMarkings .preview { opacity: 0.75; }
+.roadBand.preview, .roadShoulder.preview, .roadMarkings .preview { opacity: 0.75; }
 .roadMarking { fill: none; }
 .roadOutline { fill: none; stroke: none; }
 /* The selected road's outline and curve handles take its node color (--roadColor). */
@@ -336,7 +343,7 @@ button.medianNoseControl::before { inset: -4px; }
   background: var(--hotbarColor);
   border: 1px solid rgba(var(--baseColor), 0.4);
   box-shadow: 0 0.35rem 0.8rem rgba(0, 0, 0, 0.2);
-  font-family: "Overpass", sans-serif;
+  font-family: "Inter", sans-serif;
   list-style: none;
 }
 .nodeMenu::before {
@@ -432,7 +439,7 @@ button.medianNoseControl::before { inset: -4px; }
 .intersectionHandle:focus-visible, .intersectionHit:focus-visible { outline:none; stroke:var(--textColor); stroke-width:3; }
 .intersectionMovement { fill:none; pointer-events:none; }
 .intersectionControlLine { fill:none; stroke:#ffc72c; stroke-width:.7; stroke-dasharray:3 3; pointer-events:none; }
-.intersectionApproachLabel { fill:var(--textColor); font:600 8px "Overpass",sans-serif; pointer-events:all; cursor:pointer; touch-action:none; }
+.intersectionApproachLabel { fill:var(--textColor); font:600 8px "Inter",sans-serif; pointer-events:all; cursor:pointer; touch-action:none; }
 .intersectionApproachLabel[aria-pressed="true"],
 .intersectionApproachLabel:focus-visible { outline:2px solid var(--textColor); outline-offset:2px; }
 .intersectionOutline { fill:none; stroke:#ffc72c; stroke-width:2; pointer-events:none; }
@@ -450,7 +457,7 @@ button.medianNoseControl::before { inset: -4px; }
 .intersectionAdd:hover path, .intersectionAdd:focus-visible path { stroke:#3a3b3d; }
 .intersectionAdd:focus-visible { outline:none; }
 #intersectionSheetFields fieldset .fieldRow > label { flex-basis:7.5rem; }
-.intersectionLaneUnknown { fill:#ffc72c; font:700 7px "Overpass",sans-serif; pointer-events:none; }
+.intersectionLaneUnknown { fill:#ffc72c; font:700 7px "Inter",sans-serif; pointer-events:none; }
 
 /* Selection mode (js/selection.js): selected items outlined, and the box. */
 .selectionOutline { fill: rgba(255, 223, 0, 0.12); stroke: #ffdf00; stroke-width: 2px; stroke-dasharray: 6 3; filter: drop-shadow(0 0 1px #252628); }
@@ -463,11 +470,19 @@ button.medianNoseControl::before { inset: -4px; }
 .bikeBuffered { display: flex; align-items: center; gap: 0.3rem; white-space: nowrap; font-size: 0.75rem; }
 
 /* Settings › Shortcuts (js/shortcuts.js), and F1's Show/Hide All Menus. */
-.shortcutSettings summary { cursor: pointer; margin: 0.5rem 0 0.25rem; font-size: 0.8rem; }
-.shortcutList { display: grid; gap: 0.25rem; max-height: 14rem; overflow-y: auto; }
+.shortcutList { display: grid; gap: 0.25rem; margin-top: 0.35rem; }
 .shortcutList label { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.75rem; }
 .shortcutList input { width: 7.5rem; text-align: center; cursor: pointer; }
-#settingsMenu { max-height: calc(100dvh - var(--site-nav-height) - 6rem); overflow-y: auto; }
+#settingsMenu { width: 18rem; }
+.settingsTabs { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.15rem; padding: 0.15rem 0; margin: 0.25rem 0; background: var(--hotbarColor); }
+.settingsTabs button { width: 100%; padding: 0.4rem 0.15rem; }
+.settingsTabs [aria-selected="true"] { background: var(--selectedColor); box-shadow: inset 0 -2px var(--textColor); }
+#settingsMenu [role="tabpanel"] > select,
+#settingsLateralDefaults > select { width: 100%; }
+#settingsMenu .fieldRow > label { flex-basis: 45%; }
+#settingsMenu #markingAllLanesHint { display: none; }
+#settingsMenu .shortcutList input { width: min(7.5rem, 50%); }
+#settingsMenu .headActions { flex-wrap: wrap; }
 body.menusHidden #configBar, body.menusHidden .editor, body.menusHidden .headsMenu { display: none !important; }
 
 /* Rotation uses the existing marking handle, with room for its action icon. */

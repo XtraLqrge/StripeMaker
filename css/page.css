@@ -1,8 +1,5 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap");
-@import url("https://fonts.googleapis.com/css2?family=Overpass:ital,wght@0,100..900;1,100..900&display=swap");
-
 @font-face {
-  font-family: "Inter Navigation";
+  font-family: "Inter";
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
@@ -64,7 +61,7 @@ body {
   overflow-x: auto;
   scrollbar-width: none;
   background: var(--hotbarColor);
-  font-family: "Inter Navigation", "Inter", sans-serif;
+  font-family: "Inter", sans-serif;
   font-size: 0.8rem;
   font-weight: 600;
   white-space: nowrap;
@@ -121,7 +118,7 @@ main {
 }
 
 h2, p { margin: 0; }
-h2 { font-family: "Overpass", sans-serif; font-weight: 600; }
+h2 { font-family: "Inter", sans-serif; font-weight: 600; }
 .material-symbols-outlined { user-select: none; }
 [hidden] { display: none !important; }
 

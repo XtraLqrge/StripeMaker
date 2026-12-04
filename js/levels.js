@@ -127,30 +127,89 @@
   // pavement; `clip` is the stretch (ends turned by the skew, square at the
   // road's own ends); `barriers` run along the deck's outer edges; `lines`
   // cross its ends.
-  function deckOf(sheet, piece, { geometryOf, pairOf, gores }) {
+  function deckOf(sheet, piece, { geometryOf, pairOf, gores, medians = [] }) {
     const g = geometryOf(piece.road), road = g.road;
-    const partner = pairOf(road), pg = partner && geometryOf(partner.id);
-    const mine = [road.id, partner?.id];
+    const partner = pairOf(road);
+    const inner = g.inner ?? g.left, innerAlong = measure(inner);
+    let adjacent = null, seam = null;
+    // Identify opposing one-way roads by their facing lane edges at several
+    // stations on the deck. A separated carriageway retains its own edges.
+    if (!partner && !road.sidewalk) for (const other of sheet.roads) {
+      if (other === road || other.sidewalk) continue;
+      const candidate = geometryOf(other.id), edge = candidate.inner ?? candidate.left, along = measure(edge);
+      const samples = [.1, .5, .9].map(t => {
+        const from = pointAt(inner, innerAlong, (piece.from + (piece.to - piece.from) * t) * innerAlong.at(-1));
+        const onto = project(edge, along, from), to = pointAt(edge, along, onto.s);
+        const side = from.t.x * (to.y - from.y) - from.t.y * (to.x - from.x);
+        return { distance: onto.distance, side, dot: from.t.x * to.t.x + from.t.y * to.t.y };
+      });
+      if (samples.some(s => s.dot > -.95 || s.side > ppf(sheet) || s.distance > 8 * ppf(sheet))) continue;
+      const score = samples.reduce((sum, s) => sum + s.distance, 0);
+      if (!adjacent || score < adjacent.score) adjacent = { candidate, score, edge, along };
+    }
+    const pg = partner ? geometryOf(partner.id) : adjacent?.candidate;
+    if (adjacent) {
+      const first = slice(inner, innerAlong, piece.from * innerAlong.at(-1), piece.to * innerAlong.at(-1));
+      const second = first.map(p => pointAt(adjacent.edge, adjacent.along, project(adjacent.edge, adjacent.along, p).s));
+      seam = {
+        center: first.map((p, i) => ({ x: (p.x + second[i].x) / 2, y: (p.y + second[i].y) / 2 })),
+        outline: [...offsetLine(first, ppf(sheet)), ...offsetLine(second, -ppf(sheet)).reverse()],
+      };
+    }
+    const mine = [road.id, pg?.road.id];
     const near = gores.filter(gore => gore.roads.some(id => mine.includes(id)));
-    const base = [g.outline, ...(pg ? [pg.outline] : []), ...near.map(gore => gore.outline)];
+    const spanRoads = new Set(mine);
+    for (const related of sheet.bridges ?? []) if (spanOf(related) === spanOf(piece)) {
+      const on = sheet.roads.find(road => road.id === related.road);
+      if (on) { spanRoads.add(on.id); spanRoads.add(pairOf(on)?.id); }
+    }
+    const carriedMedians = medians.filter(median => {
+      if (median.level != null || median.outline.length < 3) return false;
+      if (median.roads.length) return median.roads.some(id => mine.includes(id)) && median.roads.every(id => spanRoads.has(id));
+      // A free median belongs to the deck when it runs with the road near
+      // its inside edge. A separate median across a crossing stays below.
+      const center = median.outline.reduce((sum, p) => ({ x: sum.x + p.x / median.outline.length, y: sum.y + p.y / median.outline.length }), {x: 0, y: 0});
+      const at = project(inner, innerAlong, center);
+      if (!at || at.distance > 12 * ppf(sheet)) return false;
+      const { t } = pointAt(inner, innerAlong, at.s);
+      const coordinates = median.outline.map(p => [p.x * t.x + p.y * t.y, p.y * t.x - p.x * t.y]);
+      const extent = axis => Math.max(...coordinates.map(p => p[axis])) - Math.min(...coordinates.map(p => p[axis]));
+      return extent(0) > extent(1) * 1.5;
+    });
+    const base = [g.outline, ...(pg ? [pg.outline] : []), ...(seam ? [seam.outline] : []), ...near.map(gore => gore.outline)];
     const tolerance = ppf(sheet);
     const touches = p => base.some(poly => inside(p, poly) || project([...poly, poly[0]], measure([...poly, poly[0]]), p).distance <= tolerance);
-    // Splits and merges: roads leaving this road's start joint or reaching its
-    // end joint, for as long as they touch it (from the shared joint on).
+    // A ramp can split or merge on either side of the deck. Look at
+    // directions away from the joint, since paired roads face opposite ways.
+    const deckSides = pg ? [g, pg] : [g];
+    const headingFromJoint = (x, end) => {
+      const t = pointAt(x.line, x.along, end ? x.length : 0).t, sign = end ? -1 : 1;
+      return { x: t.x * sign, y: t.y * sign };
+    };
     const companions = [];
     for (const other of sheet.roads) {
       if (mine.includes(other.id)) continue;
-      const e = other.ends[0].joint === road.ends[0].joint ? 0 : other.ends[1].joint === road.ends[1].joint ? 1 : -1;
-      if (e < 0) continue;
+      const joints = other.ends.map(end => end.joint);
+      if (!deckSides.some(side => side.road.ends.some(end => joints.includes(end.joint)))) continue;
       const x = geometryOf(other.id), n = x.line.length;
+      const e = other.ends.findIndex(({ joint }, end) => {
+        const u = headingFromJoint(x, end);
+        return deckSides.some(side => side.road.ends.some((at, sideEnd) => {
+          if (at.joint !== joint) return false;
+          if (side === g && end === sideEnd) return true;
+          const v = headingFromJoint(side, sideEnd);
+          return u.x * v.x + u.y * v.y >= .65;
+        }));
+      });
+      if (e < 0) continue;
       const order = e ? [...Array(n).keys()].reverse() : [...Array(n).keys()];
       let reach = 0;
-      while (reach < n && touches(x.left[order[reach]]) || reach < n && touches(x.right[order[reach]])) reach++;
+      while (reach < n && (touches(x.left[order[reach]]) || touches(x.right[order[reach]]))) reach++;
       if (reach < 2) continue;
       const kept = order.slice(0, Math.min(n, reach + 1)).sort((i, j) => i - j);
       companions.push({ x, outline: [...kept.map(i => x.left[i]), ...kept.map(i => x.right[i]).reverse()] });
     }
-    const paved = [...base, ...companions.map(c => c.outline)];
+    const paved = [...base, ...companions.map(c => c.outline), ...carriedMedians.map(m => m.outline)];
     const barrier = BARRIER_FEET * ppf(sheet);
     const W = Math.max(...paved.flat().map(p => project(g.line, g.along, p).distance)) + barrier + 2 * ppf(sheet);
     const tan = Math.tan((piece.skew ?? 0) * Math.PI / 180);
@@ -159,6 +218,13 @@
       return { s: f * g.length + (atEnd ? (e ? 1 : -1) : 0), tan: atEnd ? 0 : tan, atEnd };
     });
     const [a, b] = ends;
+    // A square join and an angled end must remain in that order across the
+    // full deck width, even on a very short piece beside a skewed span.
+    const skewRun = W * Math.abs(b.tan - a.tan);
+    if (skewRun > b.s - a.s) {
+      const scale = Math.max(0, b.s - a.s - 1e-3) / skewRun;
+      a.tan *= scale; b.tan *= scale;
+    }
     const right = offsetLine(slice(g.line, g.along, a.s + W * a.tan, b.s + W * b.tan), W);
     const left = offsetLine(slice(g.line, g.along, a.s - W * a.tan, b.s - W * b.tan), -W);
     const lines = ends.map(end => {
@@ -170,7 +236,8 @@
     // Barriers: each edge where just outside it (half the barrier out) isn't
     // deck, offset outward so the barrier sits on the deck's edge.
     const probe = barrier / 2 + 1 / sheet.inchesPerPixel;
-    const edges = [g, pg, ...companions.map(c => c.x)].filter(Boolean).flatMap(x => [{ points: x.right, out: 1 }, { points: x.left, out: -1 }]);
+    const edges = [g, pg, ...companions.map(c => c.x)].filter(Boolean).flatMap(x => [
+      { points: x.right, out: 1 }, ...(seam && (x === g || x === pg) ? [] : [{ points: x.left, out: -1 }])]);
     const barriers = [];
     for (const edge of edges) {
       const outside = offsetLine(edge.points, edge.out * probe), centered = offsetLine(edge.points, edge.out * barrier / 2);
@@ -181,7 +248,7 @@
       });
       if (run.length > 1) barriers.push(run);
     }
-    return { piece, g, pg, companions, gores: near, paved, clip: [...right, ...left.reverse()], barriers, barrier, lines };
+    return { piece, g, pg, companions, gores: near, medians: carriedMedians, seam, paved, clip: [...right, ...left.reverse()], barriers, barrier, lines };
   }
   const boxOf = points => points.reduce((b, p) => ({ x0: Math.min(b.x0, p.x), y0: Math.min(b.y0, p.y), x1: Math.max(b.x1, p.x), y1: Math.max(b.y1, p.y) }),
     { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
@@ -196,7 +263,24 @@
   function carriedOn(deck, line, decks) {
     if (!line.atEnd) return false;
     return decks.some(other => other !== deck && other.piece.level === deck.piece.level
-      && other.lines.some(l => l.atEnd && distance(l.center, line.center) < distance(line.from, line.to) / 4));
+      && other.lines.some((l, e) => l.atEnd && ((spanOf(other.piece) === spanOf(deck.piece) &&
+        l.center.t.x * line.center.t.x + l.center.t.y * line.center.t.y > .85 &&
+        distance(l.center, line.center) < Math.max(deck.barrier * 9, 3)) ||
+        other.g.road.ends[e].joint === deck.g.road.ends[deck.lines.indexOf(line)].joint)));
+  }
+  function paveDeckJoins(sheet, decks, parent, concrete) {
+    for (const before of decks) {
+      if (!before.lines[1].atEnd) continue;
+      for (const after of decks) {
+        if (before === after || !after.lines[0].atEnd) continue;
+        const sameJoint = before.g.road.ends[1].joint === after.g.road.ends[0].joint;
+        if (!sameJoint && spanOf(before.piece) !== spanOf(after.piece)) continue;
+        const a = before.lines[1].center, b = after.lines[0].center;
+        if (distance(a, b) > ppf(sheet) * 13 || a.t.x * b.t.x + a.t.y * b.t.y < .8) continue;
+        const ring = [before.g.left.at(-1), after.g.left[0], after.g.right[0], before.g.right.at(-1)];
+        svg('path', { d: pathData(ring, true), fill: concrete, stroke: concrete, 'stroke-width': 1.5, class: 'bridgeJoin' }, parent);
+      }
+    }
   }
   // A copy of drawn nodes with their own ids (gores clip their stripes by id).
   let cloneCount = 0;
@@ -214,6 +298,11 @@
       if (ref && renamed.has(ref)) e.setAttribute(attr, `url(#${renamed.get(ref)})`);
     }
     return out;
+  }
+  function copiedGroup(nodes) {
+    const group = svg('g', {});
+    group.append(...nodes.map(node => node.cloneNode(true)));
+    return [...copy(group).childNodes];
   }
 
   // Levels above this one aren't drawn (the Settings popover's Hide levels
@@ -241,17 +330,33 @@
   // Bridges over everything below them, lowest first. Returns where to draw
   // something on a road at a point: the group on its level, or null when that
   // level is hidden.
-  let last = { sheet: null, gores: [], decks: [] };
-  function draw(sheet, parent, { section, nodes, gores, pairOf, concrete, barrier }) {
+  function deckState(sheet, gores, decks, medians) {
+    const elevated = new Map();
+    for (const deck of decks) if (deck.piece.level > 1)
+      for (const road of deckRoads(deck)) {
+        if (!elevated.has(road)) elevated.set(road, []);
+        elevated.get(road).push(deck);
+      }
+    return { sheet, gores, decks, medians, elevated };
+  }
+  let last = deckState(null, [], [], []);
+  const colorShoulder = (node, surface) => {
+    const color = app.roadEditor.shoulderStyle(surface);
+    node.setAttribute('fill', color);
+    node.setAttribute('stroke', color);
+  };
+  function draw(sheet, parent, { section, nodes, gores, medians = [], shoulders = [], pairOf, concrete, barrier }) {
     for (const wrap of masks) if (wrap.isConnected) wrap.replaceWith(...[...wrap.childNodes].filter(n => n.tagName !== 'mask'));
     masks = [];
     const roads = new Map(sheet.roads.map(road => [road.id, road]));
     sheet.bridges = (sheet.bridges ?? []).filter(b => roads.has(b.road));
     const cache = new Map(), geometryOf = id => cache.get(id) ?? cache.set(id, geometry(section, roads.get(id))).get(id);
     const shapes = gores.map(({ roads, outline }) => ({ roads, outline }));
-    const decks = sheet.bridges.map(piece => deckOf(sheet, piece, { geometryOf, pairOf, gores: shapes }));
-    last = { sheet, gores: shapes, decks };
-    const top = Math.max(1, ...decks.map(d => d.piece.level), ...(sheet.intersections ?? []).map(item => item.level ?? 1));
+    const decks = sheet.bridges.map(piece => deckOf(sheet, piece, { geometryOf, pairOf, gores: shapes, medians }));
+    last = deckState(sheet, shapes, decks, medians);
+    for (const shoulder of shoulders)
+      if (last.elevated.has(Number(shoulder.dataset.road))) colorShoulder(shoulder, 'asphalt');
+    const top = Math.max(1, ...decks.map(d => d.piece.level), ...medians.map(m => m.level ?? 1), ...(sheet.intersections ?? []).map(item => item.level ?? 1));
     const tunnels = decks.filter(d => d.piece.level === TUNNEL);
     // Tunnel stretches: a darker copy of each road's lines over them, and a
     // darker group for lateral markings on the ground level there.
@@ -274,7 +379,7 @@
       if (!tunnels.length) return Object.assign(() => parent, { slot: () => parent, levelOf: () => 1 });
       drawTunnels();
       return Object.assign((point, road, intersection) => (intersection == null && inTunnel(point, road) ? tunnelSlot : parent),
-        { slot: () => parent, levelOf: () => 1 });
+        { slot: level => level === TUNNEL ? tunnelSlot : parent, levelOf: () => 1 });
     }
     const shown = shownLevels();
     // Hidden stretches: their roads and gores aren't drawn there on lower levels either.
@@ -286,21 +391,35 @@
     for (const [id, polygons] of holes) {
       const drawn = nodes.get(id);
       if (drawn) for (const node of [drawn.band, drawn.group]) masks.push(hide(node, polygons, sheet));
+      for (const node of shoulders.filter(node => Number(node.dataset.road) === id)) masks.push(hide(node, polygons, sheet));
     }
     for (const gore of gores) {
       const polygons = hidden.filter(d => d.gores.some(g => g.outline === gore.outline)).map(d => d.clip);
       if (polygons.length) for (const node of gore.nodes) if (node.tagName !== 'clipPath') masks.push(hide(node, polygons, sheet));
     }
+    for (const median of medians) {
+      const polygons = hidden.filter(d => d.medians.includes(median)).map(d => d.clip);
+      if (polygons.length) for (const node of median.nodes) if (node.tagName !== 'clipPath') masks.push(hide(node, polygons, sheet));
+    }
     // Level 1's markings, then each level's bridges and their markings.
-    const slots = [];
+    const slots = [], shoulderSlots = [];
+    const intersectionLevels = new Set((sheet.intersections ?? []).map(item => item.level));
     for (let level = 1; level <= shown; level++) {
-      for (const deck of decks.filter(d => d.piece.level === level)) {
-        const group = drawDeck(sheet, deck, decks, { nodes, gores, concrete, barrier }, parent);
-        const over = hidden.filter(h => deckRoads(h).some(id => deckRoads(deck).includes(id))).map(h => h.clip);
-        if (over.length) hide(group, over, sheet);
+      const levelDecks = decks.filter(d => d.piece.level === level);
+      if (levelDecks.length || (level > 1 && intersectionLevels.has(level))) {
+        const floors = svg('g', { class: 'bridgeFloors' }, parent);
+        const floorLayers = ['Foundation', 'Shoulders', 'Pavement'].map(name => svg('g', { class: `bridge${name}` }, floors));
+        shoulderSlots[level] = floorLayers[1];
+        paveDeckJoins(sheet, levelDecks, floorLayers[0], concrete);
+        for (const deck of levelDecks) {
+          const groups = drawDeck(sheet, deck, decks, { nodes, gores, shoulders, concrete, barrier }, parent, floorLayers);
+          const over = hidden.filter(h => deckRoads(h).some(id => deckRoads(deck).includes(id))).map(h => h.clip);
+          if (over.length) for (const group of groups) hide(group, over, sheet);
+        }
       }
       slots[level] = svg('g', { class: `level${level}` }, parent);
       slots[level].level = level;
+      for (const median of medians.filter(m => m.level === level && level > 1)) slots[level].append(...median.nodes);
       if (level === 1) drawTunnels();
     }
     // Something on an intersection is on that intersection's level.
@@ -310,17 +429,22 @@
       const level = levelAtPoint(point, road, intersection);
       if (level === 1 && intersection == null && inTunnel(point, road)) return tunnelSlot;
       return level > shown ? null : slots[level];
-    }, { slot: level => (level > shown ? null : slots[level]), levelOf: levelAtPoint });
+    }, { slot: level => (level === TUNNEL ? tunnelSlot : level > shown ? null : slots[level]),
+      shoulderSlot: level => shoulderSlots[level], levelOf: levelAtPoint });
   }
   // Settings › High contrast on elevated levels: white lane lines on a bridge
   // deck get black contrast (FDOT Standard Plans 711-001 sheet 2): a 1.5" black
-  // border on both sides of a solid line, and a 10' black dash right after each
-  // white dash of a skip line. Edge lines and yellow lines get none.
+  // border on both sides of a solid line, and a black dash of equal length
+  // after each white dash of a skip line. Edge lines and yellow lines get none.
   function withContrast(group, sheet) {
     if (!app.settings?.get('autoContrast')) return group;
     const border = 1.5 / sheet.inchesPerPixel;
+    for (const marker of group.querySelectorAll('[data-bridge-contrast]')) {
+      marker.replaceWith(svg('path', { class: 'roadMarking bridgeContrast', d: marker.dataset.bridgeContrast,
+        stroke: '#000000', fill: 'none', 'stroke-width': marker.dataset.contrastWidth }));
+    }
     for (const path of [...group.querySelectorAll('path.roadMarking')]) {
-      if (path.dataset.edge || path.getAttribute('stroke')?.toLowerCase() !== '#ffffff') continue;
+      if (path.dataset.edge || path.dataset.alignedSkip || path.getAttribute('stroke')?.toLowerCase() !== '#ffffff') continue;
       const black = path.cloneNode();
       black.setAttribute('stroke', '#000000');
       const dash = path.getAttribute('stroke-dasharray');
@@ -332,34 +456,55 @@
     }
     return group;
   }
-  function drawDeck(sheet, deck, decks, { nodes, gores, concrete, barrier }, parent) {
+  function drawDeck(sheet, deck, decks, { nodes, gores, shoulders, concrete, barrier }, parent, floors) {
     const group = svg('g', { class: 'bridge' }, parent);
+    const floorGroups = floors.map(layer => svg('g', { class: 'bridgeFloor' }, layer));
     const clipped = (polygon, into) => {
       const id = `bridge-clip-${++cloneCount}`;
       svg('path', { d: pathData(polygon, true) }, svg('clipPath', { id }, into));
       return svg('g', { 'clip-path': `url(#${id})` }, into);
     };
     const stretch = clipped(deck.clip, group);
-    // The deck is concrete: each road's pavement, then its lines, as drawn.
-    const pieces = [deck.g, deck.pg].filter(Boolean).map(x => ({ id: x.road.id, into: stretch, outline: x.outline }))
-      .concat(deck.companions.map(c => ({ id: c.x.road.id, into: clipped(c.outline, stretch), outline: c.x.outline })));
+    const [foundation, shoulderFloor, pavement] = floorGroups.map(floor => clipped(deck.clip, floor));
+    // Every traveled way on this level draws over the shoulders, including
+    // those of another deck or of a ramp using only part of this deck.
+    const layers = [stretch, foundation, shoulderFloor, pavement];
+    const pieces = [deck.g, deck.pg].filter(Boolean).map(x => ({ id: x.road.id, layers, outline: x.outline }))
+      .concat(deck.companions.map(c => ({
+        id: c.x.road.id, layers: layers.map(layer => clipped(c.outline, layer)), outline: c.outline,
+      })));
     // A slightly wide edge keeps the asphalt from showing where pieces meet.
-    const pave = (d, into) => svg('path', { d, fill: concrete, stroke: concrete, 'stroke-width': '1.5' }, into);
-    for (const { id, into, outline } of pieces) {
+    const pave = (d, into, edge = 1.5) => svg('path', edge
+      ? { d, fill: concrete, stroke: concrete, 'stroke-width': edge } : { d, fill: concrete }, into);
+    for (const { id, layers: [into, base, shouldersForRoad, travel], outline } of pieces) {
+      if (outline?.length > 2) pave(pathData(outline, true), base);
       const drawn = nodes.get(id);
-      if (drawn) pave(drawn.band.getAttribute('d'), into);
-      // The cross section includes shoulders; pave them as deck too.
-      if (outline?.length > 2) pave(`${pathData(outline)}Z`, into);
+      for (const shoulder of shoulders.filter(node => Number(node.dataset.road) === id)) {
+        if (deck.seam && (id === deck.g.road.id || id === deck.pg.road.id) && shoulder.dataset.shoulder.endsWith(':L')) continue;
+        const band = copy(shoulder);
+        delete band.dataset.shoulder;
+        colorShoulder(band, 'concrete');
+        shouldersForRoad.append(band);
+      }
+      if (drawn?.band) pave(drawn.band.getAttribute('d'), travel, 0);
+      if (drawn) {
+        const markings = withContrast(copy(drawn.group), sheet);
+        if (deck.seam && (id === deck.g.road.id || id === deck.pg.road.id))
+          for (const edge of markings.querySelectorAll('[data-inner-edge]'))
+            if (edge.getAttribute('stroke') === '#ffc72c') hide(edge, [deck.seam.outline], sheet);
+        into.append(markings);
+      }
     }
-    for (const gore of deck.gores) pave(`${pathData(gore.outline)}Z`, stretch);
-    for (const { id, into } of pieces) {
-      const drawn = nodes.get(id);
-      if (drawn) into.append(withContrast(drawn.group.cloneNode(true), sheet));
-    }
+    for (const gore of deck.gores) pave(pathData(gore.outline, true), pavement);
+    if (deck.seam) pave(pathData(deck.seam.outline, true), pavement);
+    if (deck.seam) for (const side of [-1, 1])
+      svg('path', { d: pathData(offsetLine(deck.seam.center, side * 5 / sheet.inchesPerPixel)), fill: 'none',
+        stroke: '#ffc72c', 'stroke-width': 6 / sheet.inchesPerPixel, class: 'bridgeCenterline' }, stretch);
+    for (const median of deck.medians) for (const node of copiedGroup(median.nodes)) stretch.append(node);
     for (const gore of gores.filter(item => deck.gores.some(near => near.outline === item.outline))) {
       for (const node of gore.nodes) if (!node.classList?.contains('goreBand') && !node.classList?.contains('roadOutline')) stretch.append(copy(node));
     }
-    for (const run of deck.barriers) svg('path', { d: pathData(run), fill: 'none', stroke: barrier, 'stroke-width': deck.barrier.toFixed(2) }, stretch);
+    for (const run of deck.barriers) svg('path', { d: pathData(run), fill: 'none', stroke: barrier, 'stroke-width': deck.barrier.toFixed(2) }, shoulderFloor);
     // End lines span the deck's pavement (drawn once per paved area, since a
     // download clips by each path of a clip in turn).
     for (const line of deck.lines) {
@@ -368,10 +513,37 @@
         svg('path', { d: pathData([line.from, line.to]), fill: 'none', stroke: END_LINE, 'stroke-width': (END_LINE_INCHES / sheet.inchesPerPixel).toFixed(2) }, clipped(poly, group));
       }
     }
-    return group;
+    return [group, ...floorGroups];
   }
   // Whether a road is drawn at a point (not on a hidden level), and the level.
   const levelAt = (sheet, point, road) => (last.sheet === sheet ? levelOf(last.decks, point, road) : 1);
+  const elevatedRoad = (sheet, road) => last.sheet === sheet && Boolean(sheet.bridges?.length) && last.elevated.has(road);
+  function concreteShoulderAt(sheet, road, point) {
+    if (elevatedRoad(sheet, road.id)) return last.elevated.get(road.id).some(deck => onDeck(deck, point));
+    return road.shoulders?.surface === 'concrete';
+  }
+  function surfaceLevelAt(sheet, point, road) {
+    const level = levelAt(sheet, point, road);
+    if (road == null) return Math.max(level, ...(sheet.intersections ?? [])
+      .filter(item => (item.level ?? 1) > 1 && inside(point, app.intersections.outlineOf(sheet, item)))
+      .map(item => item.level));
+    if (level === 1 && last.sheet === sheet && last.decks.some(deck => deck.piece.level === TUNNEL && deckRoads(deck).includes(road) && onDeck(deck, point))) return TUNNEL;
+    return level;
+  }
+  function prepare(sheet, section, pairOf) {
+    const cache = new Map();
+    const geometryOf = id => {
+      if (!cache.has(id)) {
+        const road = sheet.roads.find(road => road.id === id);
+        if (road) cache.set(id, geometry(section, road));
+      }
+      return cache.get(id);
+    };
+    const gores = last.sheet === sheet ? last.gores : [];
+    const medians = last.sheet === sheet ? last.medians : [];
+    const decks = (sheet.bridges ?? []).filter(piece => geometryOf(piece.road)).map(piece => deckOf(sheet, piece, { geometryOf, pairOf, gores, medians }));
+    last = deckState(sheet, gores, decks, medians);
+  }
   const shownAt = (sheet, point, road) => levelAt(sheet, point, road) <= shownLevels();
   // Downloads draw every level.
   function showingAll(run) {
@@ -417,19 +589,39 @@
   // The roads a drag can carry a bridge on through: each road joined end to
   // start, going with traffic (+1) or against it (-1), but not the other side
   // of a two-way road, which shares its joints.
-  function joined(sheet, road, way, pairOf) {
+  function intersectionBetween(sheet, first, second, way) {
+    const e = way > 0 ? 1 : 0;
+    const linked = (approach, road, end) => approach.binding?.road === road.id && approach.binding.e === end ||
+      approach.links?.some(link => link.road === road.id && link.e === end);
+    return (sheet.intersections ?? []).find(item => item.approaches.some(a => linked(a, first, e)) &&
+      item.approaches.some(a => linked(a, second, 1 - e)));
+  }
+  function joined(sheet, road, way, pairOf, all) {
     const joint = road.ends[way > 0 ? 1 : 0].joint, partner = pairOf(road);
-    return sheet.roads.filter(other => other !== road && other !== partner && other.ends[way > 0 ? 0 : 1].joint === joint);
+    const g = all?.get(road.id);
+    const a = g && pointAt(g.line, g.along, way > 0 ? g.length : 0);
+    return sheet.roads.filter(other => {
+      if (other === road || other === partner || Boolean(other.sidewalk) !== Boolean(road.sidewalk)) return false;
+      if (other.ends[way > 0 ? 0 : 1].joint === joint) return true;
+      const h = all?.get(other.id);
+      if (!a || !h) return false;
+      const b = pointAt(h.line, h.along, way > 0 ? 0 : h.length);
+      if (a.t.x * b.t.x + a.t.y * b.t.y < .85) return false;
+      const ahead = way * (a.t.x * (b.x - a.x) + a.t.y * (b.y - a.y));
+      const lateral = Math.abs(a.t.x * (b.y - a.y) - a.t.y * (b.x - a.x));
+      return (distance(a, b) <= 12 * ppf(sheet) && ahead >= -ppf(sheet) && lateral <= 4 * ppf(sheet))
+        || Boolean(intersectionBetween(sheet, road, other, way));
+    });
   }
   // The roads from `start` to `target` through joined roads, nearest first, and
   // which way they go; null when target isn't reachable.
-  function route(sheet, start, target, pairOf) {
+  function route(sheet, start, target, pairOf, all, direction) {
     if (start === target) return { roads: [start], way: 1 };
-    for (const way of [1, -1]) {
+    for (const way of direction ? [direction] : [1, -1]) {
       const parent = new Map([[start, null]]), queue = [start];
       while (queue.length && parent.size < 500) {
         const road = queue.shift();
-        for (const next of joined(sheet, road, way, pairOf)) {
+        for (const next of joined(sheet, road, way, pairOf, all)) {
           if (parent.has(next)) continue;
           parent.set(next, road);
           if (next === target) {
@@ -470,7 +662,7 @@
     return piece;
   }
 
-  app.levels = { draw, capture, rehome, levelColor, levelAt, shownAt, showingAll, separate };
+  app.levels = { draw, prepare, capture, rehome, levelColor, levelAt, surfaceLevelAt, concreteShoulderAt, elevatedRoad, shownAt, showingAll, separate };
 
   document.addEventListener('DOMContentLoaded', () => {
     const sheets = app.sheets;
@@ -499,7 +691,7 @@
     // Every bridge piece's deck, from the last render's gores.
     function decks(all = geometries(), extra = []) {
       const sheet = sheets.selected, gores = last.sheet === sheet ? last.gores : [];
-      const ctx = { geometryOf: id => all.get(id), pairOf, gores };
+      const ctx = { geometryOf: id => all.get(id), pairOf, gores, medians: last.sheet === sheet ? last.medians : [] };
       return [...sheet.bridges ?? [], ...extra].filter(piece => all.has(piece.road)).map(piece => deckOf(sheet, piece, ctx));
     }
     const levelHere = (decks, p, road) => levelOf(decks, p, road?.id);
@@ -540,7 +732,9 @@
     }
 
     function refreshOverlay() {
-      overlay.replaceChildren();
+      // The bridge can repaint while an endpoint is moving. Removing its
+      // captured button mid-drag would drop subsequent pointer events.
+      for (const child of [...overlay.children]) if (child !== drag?.handle) child.remove();
       const sheet = sheets.selected;
       if (!active()) return;
       const root = svg('svg', { 'aria-hidden': 'true' }, overlay);
@@ -561,6 +755,13 @@
         svg('path', { d: pathData(outline, true), class: 'levelPath', fill: levelColor(item.level ?? 1) }, view);
         if (item.id === selectedItem) svg('path', { d: pathData(outline, true), class: 'lineSelected', 'vector-effect': 'non-scaling-stroke' }, view);
       }
+      for (const median of last.sheet === sheet ? last.medians : []) {
+        const level = median.level ?? 1;
+        if (level > shownLevels() || median.outline.length < 3) continue;
+        const d = pathData(median.outline, true);
+        svg('path', { d, class: 'levelPath', fill: levelColor(level) }, view);
+        if (median.id === selectedMedian) svg('path', { d, class: 'lineSelected', 'vector-effect': 'non-scaling-stroke' }, view);
+      }
       const chosen = drag?.preview ?? current();
       const outer = outerEnds(chosen);
       let n = 0;
@@ -577,7 +778,7 @@
           if (outer.some(o => o.piece === deck.piece && o.end === (e ? 'to' : 'from'))) svg('path', { d: pathData([line.from, line.to]), class: 'lineSelected', 'vector-effect': 'non-scaling-stroke' }, ends);
         });
       }
-      if (drag?.preview) return;
+      if (drag?.preview || drag?.handle) return;
       for (const { piece, end } of outer) {
         const g = all.get(piece.road);
         if (!g) continue;
@@ -599,20 +800,34 @@
       refreshOverlay();
       if (message) tell(message);
     }
-    function select(span) { selected = span; selectedItem = null; updatePanel(); refreshOverlay(); }
+    function select(span) { selected = span; selectedItem = null; selectedMedian = null; updatePanel(); refreshOverlay(); }
     // Intersections have a level too (Intersection › Level in this panel).
     let selectedItem = null;
-    const currentItem = () => (sheets.selected?.intersections ?? []).find(item => item.id === selectedItem) ?? null;
+    let selectedMedian = null;
+    const currentItem = () => selectedMedian != null
+      ? (sheets.selected?.medians ?? []).find(median => median.id === selectedMedian)
+      : (sheets.selected?.intersections ?? []).find(item => item.id === selectedItem);
     function intersectionAt(point) {
       const items = [...(sheets.selected?.intersections ?? [])].filter(item => (item.level ?? 1) <= shownLevels()).reverse();
       return items.find(item => inside(point, app.intersections.outlineOf(sheets.selected, item))) ?? null;
     }
-    function selectIntersection(id) { selected = null; selectedItem = id; updatePanel(); refreshOverlay(); }
+    const medianAt = (point, minimum) => last.sheet === sheets.selected
+      ? [...last.medians].reverse().find(m => {
+        if (m.outline.length < 3 || !inside(point, m.outline)) return false;
+        const level = m.level ?? Math.max(1, ...last.decks.filter(deck => deck.medians.includes(m) && onDeck(deck, point)).map(deck => deck.piece.level));
+        return level >= minimum && level <= shownLevels();
+      }) : null;
+    function selectItem(item, median = false) {
+      selected = null;
+      selectedItem = median ? null : item.id;
+      selectedMedian = median ? item.id : null;
+      updatePanel(); refreshOverlay();
+    }
     get('intersectionLevel').addEventListener('input', event => {
       const item = currentItem(), level = Number(event.target.value);
       if (!item || !Number.isInteger(level) || level < 1 || level > LEVELS) return;
-      if (level === 1) delete item.level; else item.level = level;
-      changed(`${item.name} is on level ${level}.`);
+      if (level === 1 && selectedMedian == null) delete item.level; else item.level = level;
+      changed(`${item.name ?? 'Median'} is on level ${level}.`);
     });
     function remove() {
       const sheet = sheets.selected;
@@ -625,20 +840,24 @@
     // Dragging along a road: the stretch from the press to the pointer, a level
     // above what the press was on, through every road joined between them.
     const pointOf = event => sheets.toImage(event.clientX, event.clientY);
-    function stretch(d, point) {
-      const sheet = sheets.selected, all = geometries();
+    function stretch(d, point, all = geometries()) {
+      const sheet = sheets.selected;
       // The road under the pointer the drag can reach, nearest along the roads first.
       let target = d.g, path = { roads: [d.g.road], way: 1 };
-      if (!onRoad(all, d.g, point)) {
-        let best = null;
+      if (!inside(point, d.g.outline) || d.way) {
+        let best = onRoad(all, d.g, point) ? { g: d.g, path, distance: project(d.g.line, d.g.along, point).distance } : null;
         for (const g of all.values()) {
-          if (!onRoad(all, g, point)) continue;
-          const found = route(sheet, d.g.road, g.road, pairOf);
-          if (found && (!best || found.roads.length < best.path.roads.length)) best = { g, path: found };
+          const offset = project(g.line, g.along, point).distance;
+          if (!onRoad(all, g, point) && offset > Math.max(12 * ppf(sheet), 16 / sheet.view.scale)) continue;
+          const found = route(sheet, d.g.road, g.road, pairOf, all, d.way);
+          if (found && (!best || offset < best.distance - .1 || (Math.abs(offset - best.distance) < .1 && found.roads.length < best.path.roads.length)))
+            best = { g, path: found, distance: offset };
         }
         if (best) ({ g: target, path } = best);
       }
-      const end = Math.max(0, Math.min(target.length, project(target.line, target.along, point).s));
+      let end = Math.max(0, Math.min(target.length, project(target.line, target.along, point).s));
+      if (path.roads.length === 1 && d.way)
+        end = d.way > 0 ? Math.max(end, Math.min(target.length, d.s + ppf(sheet))) : Math.min(end, Math.max(0, d.s - ppf(sheet)));
       const span = 'preview';
       let level = 0;
       const piece = (road, from, to) => ({ id: `preview-${road.id}`, span, road: road.id, from, to, level, skew: 0 });
@@ -650,7 +869,7 @@
         });
       // A level above anything along the way: the road's own bridges and every
       // bridge it crosses.
-      level = Math.min(LEVELS + 1, 1 + Math.max(...pieces.flatMap(p => {
+      level = d.fixedLevel ?? Math.min(LEVELS + 1, 1 + Math.max(...pieces.flatMap(p => {
         const g = all.get(p.road), out = [];
         for (let s = p.from * g.length; s <= p.to * g.length; s += 5 * ppf(sheet)) out.push(levelHere(d.decks, pointAt(g.line, g.along, s)));
         out.push(levelHere(d.decks, pointAt(g.line, g.along, p.to * g.length)));
@@ -658,18 +877,25 @@
       })));
       if (d.tunnel) level = TUNNEL;
       pieces.forEach(p => { p.level = level; });
+      pieces.intersections = path.roads.slice(1).map((road, i) => intersectionBetween(sheet, path.roads[i], road, path.way)).filter(Boolean);
       return pieces;
+    }
+    function liftIntersections(pieces) {
+      const level = pieces[0]?.level;
+      if (level < 2) return;
+      for (const item of pieces.intersections ?? []) item.level = Math.max(item.level ?? 1, level);
     }
     const lengthOf = (pieces, all = geometries()) => pieces.reduce((sum, p) => sum + (p.to - p.from) * (all.get(p.road)?.length ?? 0), 0);
     workspace.addEventListener('pointerdown', event => {
       if (!active() || event.button !== 0 || !event.isPrimary || event.target.closest('.levelOverlay button')) return;
-      const top = topAt(pointOf(event));
-      if (!top) {
-        // An intersection is selected with a click; off everything, a drag pans.
-        const item = intersectionAt(pointOf(event));
-        if (!item) return;
+      const point = pointOf(event), top = topAt(point);
+      const item = intersectionAt(point), median = medianAt(point, top?.level ?? 1);
+      if (median || (item && (item.level ?? 1) >= (top?.level ?? 1))) {
         event.preventDefault(); event.stopImmediatePropagation();
-        selectIntersection(item.id);
+        selectItem(median ?? item, Boolean(median));
+        return;
+      }
+      if (!top) {
         return;
       }
       event.preventDefault(); event.stopImmediatePropagation();
@@ -697,7 +923,7 @@
       if (!made.length || lengthOf(made) < MIN_FEET * ppf(sheet)) {
         // A click selects the bridge on top there, or the intersection.
         const hit = bridgeAt(pointOf(event)), item = !hit && intersectionAt(pointOf(event));
-        if (item) selectIntersection(item.id);
+        if (item) selectItem(item);
         else select(hit ? spanOf(hit) : null);
         return;
       }
@@ -705,6 +931,9 @@
       const span = crypto.randomUUID();
       made.forEach((piece, i) => Object.assign(piece, { id: i ? crypto.randomUUID() : span, span }));
       (sheet.bridges ??= []).push(...made.filter(p => p.to - p.from > 1e-6));
+      liftIntersections(made);
+      selectedItem = null;
+      selectedMedian = null;
       selected = span;
       changed(made[0].level === TUNNEL ? `Tunnel added${made.length > 1 ? ` across ${made.length} roads` : ''}.` : `Bridge added on level ${made[0].level}${made.length > 1 ? ` across ${made.length} roads` : ''}${made[0].level > shownLevels() ? ' (hidden in Settings)' : ''}.`);
     }, true);
@@ -728,29 +957,47 @@
       const handle = event.target.closest('button[data-end]'), piece = handle && pieceOf(handle);
       if (!piece || event.button !== 0) return;
       event.preventDefault(); event.stopPropagation();
-      drag = { pointer: event.pointerId, handle, piece, end: handle.dataset.end, before: structuredClone(piece), moved: false };
+      drag = { pointer: event.pointerId, handle, piece, end: handle.dataset.end, moved: false };
       handle.setPointerCapture(event.pointerId);
       handle.focus({ preventScroll: true });
     });
     overlay.addEventListener('pointermove', event => {
       if (!drag?.handle || event.pointerId !== drag.pointer) return;
-      const g = geometryOf(drag.piece);
+      const all = geometries(), g = all.get(drag.piece.road);
       if (!g) return;
       drag.moved = true;
-      setEnd(drag.piece, drag.end, project(g.line, g.along, pointOf(event)).s, g);
-      app.roadEditor.renderLater();
-      const p = sheets.toScreen(pointAt(g.line, g.along, drag.piece[drag.end] * g.length));
+      const way = drag.end === 'to' ? 1 : -1, piece = drag.piece;
+      const proposed = stretch({ g, s: piece[way > 0 ? 'from' : 'to'] * g.length, fixedLevel: piece.level, way }, pointOf(event), all);
+      const present = new Set(current().filter(other => other !== piece).map(other => other.road));
+      if (proposed.slice(1).some(next => present.has(next.road))) {
+        proposed.splice(1);
+        proposed.intersections = [];
+      }
+      proposed.forEach(next => { next.skew = piece.skew; });
+      drag.preview = proposed;
+      const end = proposed.at(-1), target = all.get(end.road);
+      const p = sheets.toScreen(pointAt(target.line, target.along, end[drag.end] * target.length));
       Object.assign(drag.handle.style, { left: `${p.x}px`, top: `${p.y}px` });
-      updatePanel();
+      refreshOverlay();
     });
     function endHandle(event, cancel) {
       if (!drag?.handle || event.pointerId !== drag.pointer) return;
       const d = drag;
       drag = null;
-      if (cancel) Object.assign(d.piece, d.before);
       if (d.handle.hasPointerCapture(event.pointerId)) d.handle.releasePointerCapture(event.pointerId);
-      if (d.moved) changed(); else refreshOverlay();
-      overlay.querySelector(`button[data-piece="${d.piece.id}"][data-end="${d.end}"]`)?.focus({ preventScroll: true });
+      let focus = d.piece.id;
+      if (!cancel && d.preview?.length) {
+        const [first, ...rest] = d.preview;
+        Object.assign(d.piece, { from: first.from, to: first.to });
+        for (const piece of rest) if (piece.to - piece.from > 1e-6) {
+          focus = piece.id = crypto.randomUUID();
+          piece.span = spanOf(d.piece);
+          sheets.selected.bridges.push(piece);
+        }
+        liftIntersections(d.preview);
+        changed();
+      } else refreshOverlay();
+      overlay.querySelector(`button[data-piece="${focus}"][data-end="${d.end}"]`)?.focus({ preventScroll: true });
     }
     overlay.addEventListener('pointerup', event => endHandle(event, false));
     overlay.addEventListener('pointercancel', event => endHandle(event, true));
@@ -770,7 +1017,7 @@
     document.addEventListener('keydown', event => {
       if (panel.hidden || event.target.closest('input,select,textarea,dialog')) return;
       if ((event.key === 'Delete' || event.key === 'Backspace') && current().length) { event.preventDefault(); remove(); }
-      else if (event.key === 'Escape' && (current().length || selectedItem)) { event.preventDefault(); event.stopImmediatePropagation(); select(null); }
+      else if (event.key === 'Escape' && (current().length || selectedItem != null || selectedMedian != null)) { event.preventDefault(); event.stopImmediatePropagation(); select(null); }
     }, true);
 
     // Panel: level and skew apply to every piece of the bridge.
@@ -794,7 +1041,7 @@
       const sheet = sheets.selected, pieces = current(), item = currentItem();
       get('levelIntersectionFields').hidden = !item || panel.hidden;
       if (item) {
-        get('levelIntersectionTitle').textContent = `${item.name} (level ${item.level ?? 1})`;
+        get('levelIntersectionTitle').textContent = `${item.name ?? 'Median'} (level ${item.level ?? 1})`;
         if (document.activeElement !== get('intersectionLevel')) get('intersectionLevel').value = String(item.level ?? 1);
       }
       get('bridgeFields').hidden = !pieces.length || panel.hidden;

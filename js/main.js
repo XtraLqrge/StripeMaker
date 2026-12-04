@@ -5,22 +5,56 @@
   let userThemeOverride = false;
   const getSystemTheme = () => prefersDarkScheme?.matches ? 'dark' : 'light';
   root.dataset.theme = getSystemTheme();
+  root.dataset.configPosition = window.StripeMaker.settings.get('configBarPosition');
 
   document.addEventListener("DOMContentLoaded", () => {
     const toolbar = document.getElementById("configBar");
     const buttons = [...toolbar.querySelectorAll("[data-editor]")];
+    const select = document.getElementById("select");
+    const settings = document.getElementById("settings");
+    const download = document.getElementById("download");
+    const darkMode = document.getElementById("darkMode");
+    const help = document.getElementById("helpButton");
+    const history = toolbar.querySelector(".historyBar");
 
     const popovers = ['sheetsMenu', 'downloadMenu', 'settingsMenu', 'intersectionsEditor'].map(id => ({
       menu: document.getElementById(id), button: buttons.find(button => button.dataset.editor === id),
     }));
     function positionPopovers() {
+      const bar = toolbar.getBoundingClientRect();
+      if (!bar.height) return;
+      root.style.setProperty("--config-bar-space", `${bar.height}px`);
+      const navBottom = document.querySelector(".site-navigation").getBoundingClientRect().bottom;
+      const position = toolbar.dataset.position;
+      const gap = 10;
       for (const { menu, button } of popovers) {
         if (menu.hidden) continue;
         const anchor = button.getBoundingClientRect();
-        const bar = toolbar.getBoundingClientRect();
-        menu.style.left = `${Math.max(10, Math.min(anchor.left, window.innerWidth - menu.offsetWidth - 10))}px`;
-        menu.style.bottom = `${window.innerHeight - bar.top + 10}px`;
+        const side = position === "right";
+        const low = position === "top" ? bar.bottom : navBottom;
+        const high = position === "bottom" ? bar.top : window.innerHeight;
+        menu.style.maxWidth = side ? `${Math.max(0, bar.left - 2 * gap)}px` : "";
+        menu.style.maxHeight = `${Math.max(0, high - low - 2 * gap)}px`;
+        const left = side ? bar.left - menu.offsetWidth - gap : anchor.left;
+        menu.style.left = `${Math.max(gap, Math.min(left, window.innerWidth - menu.offsetWidth - gap))}px`;
+        menu.style.top = position === "bottom" ? "" : `${Math.max(low + gap, Math.min(side ? bar.top : low + gap, high - menu.offsetHeight - gap))}px`;
+        menu.style.bottom = position === "bottom" ? `${window.innerHeight - high + gap}px` : "";
       }
+    }
+
+    function positionToolbar() {
+      const position = window.StripeMaker.settings.get('configBarPosition');
+      root.dataset.configPosition = position;
+      if (position !== toolbar.dataset.position) {
+        toolbar.dataset.position = position;
+        if (position === "right") {
+          history.prepend(select);
+          toolbar.append(settings, download, darkMode, help, history);
+        } else {
+          toolbar.append(select, download, settings, darkMode, history, help);
+        }
+      }
+      positionPopovers();
     }
 
     // Editor panels opened from the sheet rather than the toolbar, and the
@@ -58,13 +92,21 @@
     });
     window.addEventListener("resize", positionPopovers);
     toolbar.addEventListener("scroll", positionPopovers);
+    document.addEventListener("settingschange", event => {
+      if (event.detail?.key === "configBarPosition") positionToolbar();
+    });
+    const resizeObserver = new ResizeObserver(positionPopovers);
+    resizeObserver.observe(toolbar);
+    for (const { menu } of popovers) resizeObserver.observe(menu);
+    positionToolbar();
 
-    const darkMode = document.getElementById("darkMode");
     function updateDarkMode() {
       const dark = root.dataset.theme === "dark";
       darkMode.setAttribute("aria-pressed", String(dark));
       darkMode.title = dark ? "Light mode" : "Dark mode";
-      darkMode.querySelector("span").textContent = dark ? "light_mode" : "dark_mode";
+      darkMode.setAttribute("aria-label", darkMode.title);
+      darkMode.querySelector(".material-symbols-outlined").textContent = dark ? "light_mode" : "dark_mode";
+      darkMode.querySelector(".configLabel").textContent = darkMode.title;
     }
     function applyTheme(theme) {
       root.dataset.theme = theme;

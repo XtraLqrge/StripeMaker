@@ -6,7 +6,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 (async()=>{
  const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
  try{
- const page=await browser.newPage({viewport:{width:1400,height:1000}}),errors=[];
+ const page=await browser.newPage({viewport:{width:1800,height:1100}}),errors=[];
  page.setDefaultTimeout(10000);
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto(process.env.STRIPEMAKER_URL || pathToFileURL(path.resolve(__dirname,'../index.html')).href);
@@ -24,7 +24,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  return {left:at(paths[0],800),right:at(paths[1],800),free:at(paths[0],300),wide:at(paths[1],1300),points:paths};
  });
  const span=a=>a.at(-1)-a[0];
- assert(Math.abs(span(result.left)-64)<.01);assert(Math.abs(span(result.right)-100)<.01);
+ assert(Math.abs(span(result.left)-64)<.01);assert.deepEqual(result.right,result.left);
  assert(Math.abs(span(result.free)-64)<.01);assert(Math.abs(span(result.wide)-100)<.01);
  await page.screenshot({path:'/tmp/stripemaker-road-width-transition.png'});
  await page.locator('[data-editor="elementsEditor"]').click();
@@ -36,9 +36,9 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await page.locator('#laneStartWidth').fill('14');await page.locator('#laneStartWidth').blur();
  await page.locator('#laneEndWidth').fill('20');await page.locator('#laneEndWidth').blur();
  const widths=()=>page.evaluate(()=>{const s=StripeMaker.sheets.selected,r=s.roads[0],w=StripeMaker.roadWidths;return [w.laneAt(s,r,0,0),w.laneAt(s,r,0,.5),w.laneAt(s,r,0,1),w.laneAt(s,r,1,.5),w.endWidth(s,s.roads[1],0,0)];});
- assert.deepEqual(await widths(),[14,18,20,10,16]);
- await page.locator('#perLaneWidths').uncheck();assert.deepEqual(await widths(),[10,10,10,10,16]);
- await page.locator('#undoButton').click();assert.deepEqual(await widths(),[14,18,20,10,16]);
+ assert.deepEqual(await widths(),[14,18,20,10,20]);
+ await page.locator('#perLaneWidths').uncheck();assert.deepEqual(await widths(),[10,10,10,10,10]);
+ await page.locator('#undoButton').click();assert.deepEqual(await widths(),[14,18,20,10,20]);
  await page.screenshot({path:'/tmp/stripemaker-per-lane-widths.png'});
  // Let the final undo save replace any earlier in-flight transaction.
  await page.waitForTimeout(600);
@@ -49,11 +49,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   };
  }));
  await page.reload();await page.waitForFunction(()=>StripeMaker.sheets.selected?.roads.length===2);
- assert.deepEqual(await widths(),[14,18,20,10,16]);
+ assert.deepEqual(await widths(),[14,18,20,10,20]);
  if (!await page.locator('#roadLanes').isVisible()) await page.locator('[data-editor="elementsEditor"]').click();
  assert.equal(await page.locator('#roadLanes').getAttribute('max'),'999');assert.equal(await page.locator('#roadOpposite').getAttribute('max'),'999');
  await page.locator('#roadLanes').fill('999');await page.locator('#roadLanes').blur();
- await page.locator('#addRoad').click();await page.mouse.click(900,650);await page.mouse.click(1100,650);await page.keyboard.press('Escape');
+ await page.locator('#addRoad').evaluate(button=>button.click());await page.mouse.click(900,650);await page.mouse.click(1100,650);await page.keyboard.press('Escape');
  assert.equal(await page.evaluate(()=>StripeMaker.sheets.selected.roads.at(-1).lanes),999);
  const feed=await page.evaluate(()=>{
   const s=StripeMaker.sheets.selected;
@@ -86,6 +86,6 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   const s=StripeMaker.sheets.selected,r=s.roads[2],w=StripeMaker.roadWidths;
   return [r.ends[1].joint,s.roads[0].ends[0].joint,w.endWidth(s,r,1,0),w.endWidth(s,s.roads[0],0,1),w.laneAt(s,r,0,.5)];
  }),[1,1,10,10,20]);
- assert.deepEqual(errors,[]);console.log('Independent widths, checkbox, lane/end editing, undo, reload and creating a 999-lane road passed.');
+ assert.deepEqual(errors,[]);console.log('Width tapers, individual lane edits, undo, reload and creating a 999-lane road passed.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

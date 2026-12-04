@@ -1,6 +1,7 @@
 # Publish the browser app and its assets from the repository root.
 /*
 !/index.html
+!/help.html
 !/assets/
 !/css/
 !/fonts/

@@ -78,6 +78,8 @@
 /* SignalMaker heads.css indication controls (GPL-3.0), scoped to the independent
    right editor. Housing and backplate remain the fixed SignalMaker defaults. */
 #signalHeadEditor { position: fixed; top: calc(var(--site-nav-height) + 1.5rem); right: 1.5rem; z-index: 12; width: 25rem; min-width: 0; max-width: calc(100vw - 3rem); }
+:root[data-config-position="right"] #signalHeadEditor { right: calc(var(--config-bar-width) + 1.5rem); max-width: calc(100vw - var(--config-bar-width) - 2rem); }
+:root[data-config-position="top"] #signalHeadEditor { top: calc(var(--site-nav-height) + var(--config-bar-space) + 1rem); }
 #signalHeadEditor[hidden] { display: none; }
 #signalHeadEditor .editorBar { justify-content: space-between; }
 #signalHeadEditor .editorBar > button { margin-right: .5rem; padding: .15rem .5rem; }
@@ -87,7 +89,7 @@
 #signalHeadEditor .headChoiceButtons button { width: 100%; min-width: 0; min-height: 1.4rem; height: auto; white-space: normal; padding: .2rem .25rem; }
 #signalHeadEditor .headChoiceButtons button.selected { background: var(--selectedColor); }
 #signalHeadEditor .indicationHeading { display: flex; align-items: center; justify-content: space-between; gap: .25rem; margin-top: .75rem; }
-#signalHeadEditor h3, #signalHeadEditor legend { font-family: 'Overpass',sans-serif; font-size: .8rem; font-weight: 600; }
+#signalHeadEditor h3, #signalHeadEditor legend { font-family: 'Inter',sans-serif; font-size: .8rem; font-weight: 600; }
 #signalHeadEditor fieldset { min-width: 0; margin: .6rem 0 0; padding: .4rem; border: 1px solid rgba(var(--baseColor),.45); }
 #signalHeadEditor legend { padding: 0 .25rem; }
 #signalHeadEditor .aplArrowEditorBlock { position: relative; }

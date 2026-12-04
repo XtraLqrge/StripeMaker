@@ -38,11 +38,11 @@ const {pathToFileURL}=require('node:url'),P=require(process.env.PLAYWRIGHT_MODUL
  await page.evaluate(()=>{const A=StripeMaker,s=A.sheets.selected;s.medians[0].color='white';A.roadEditor.render();});
  assert(await page.locator('.medianChevrons.medianCurvedStripes path').count()>3);
  await page.evaluate(()=>{const A=StripeMaker,s=A.sheets.selected;s.medians[0].color='yellow';A.roadEditor.render();});
- await page.getByRole('button',{name:'Download',exact:true}).click();await page.locator('[data-format="pdf"]').click();await page.fill('#downloadWidthValue','1000');await page.locator('#downloadWidthValue').blur();
+ await page.getByRole('button',{name:'Export',exact:true}).click();await page.locator('[data-format="pdf"]').click();await page.fill('#downloadWidthValue','1000');await page.locator('#downloadWidthValue').blur();
  const downloading=page.waitForEvent('download');await page.locator('#downloadSheet').click();const pdfPath=`/tmp/median-bezier-${webkit?'webkit':'chromium'}.pdf`;await (await downloading).saveAs(pdfPath);
  const pdf=fs.readFileSync(pdfPath).toString('latin1'),contents=pdf.match(/\/Contents (\d+) 0 R/)[1],start=pdf.indexOf(`${contents} 0 obj\n`),stream=pdf.indexOf('stream\n',start)+7,length=Number(pdf.slice(start,stream).match(/\/Length (\d+)/)[1]);
  const content=require('node:zlib').inflateSync(Buffer.from(pdf.slice(stream,stream+length),'latin1')).toString();assert.match(content,/W\*?\s+n/);assert((content.match(/\bl\n/g)||[]).length>100,'curved outlines and stripe clipping remain vector PDF');
- await page.getByRole('button',{name:'Download',exact:true}).click();
+ await page.getByRole('button',{name:'Export',exact:true}).click();
  const portable=await page.evaluate(()=>StripeMaker.projectJSON.snapshot()),expected=await page.evaluate(()=>structuredClone(StripeMaker.sheets.selected.medians[0]));
  await page.evaluate(p=>StripeMaker.projectJSON.load(p,{applySettings:false}),portable);
  assert.deepEqual(await page.evaluate(()=>StripeMaker.sheets.selected.medians[0]),expected);

@@ -93,6 +93,9 @@
         if(r.arcJoinFit!=null&&typeof r.arcJoinFit!=='boolean')fail('Invalid arc join fitting.');
         if(r.sidewalk!=null&&(!['sidewalk','path'].includes(r.sidewalk)||r.lanes!==1))fail('Invalid sidewalk.');
         if(r.shoulders!=null&&(!r.shoulders||typeof r.shoulders!=='object'||['left','right'].some(k=>r.shoulders[k]!=null&&!(Number.isFinite(r.shoulders[k])&&r.shoulders[k]>=0&&r.shoulders[k]<=30))||![undefined,'asphalt','concrete'].includes(r.shoulders.surface)))fail('Invalid road shoulders.');
+        if(r.shoulderProfiles!=null&&(!object(r.shoulderProfiles)||Object.entries(r.shoulderProfiles).some(([side,p])=>
+          !['L','R'].includes(side)||!object(p)||['width','start','end'].some(k=>!finite(p[k])||p[k]<0||p[k]>30)||
+          ['from','to'].some(k=>!finite(p[k])||p[k]<0||p[k]>1))))fail('Invalid shoulder taper profile.');
         if(r.arcJoinRadius!=null&&(!finite(r.arcJoinRadius)||r.arcJoinRadius<=0))fail('Invalid fitted arc radius.');
         if(r.arcLoop!=null&&(!object(r.arcLoop)||!finite(r.arcLoop.radius)||r.arcLoop.radius<=0||!object(r.arcLoop.heading)||!finite(r.arcLoop.heading.x)||!finite(r.arcLoop.heading.y)||Math.abs(Math.hypot(r.arcLoop.heading.x,r.arcLoop.heading.y)-1)>1e-6||Math.abs(r.arcAngle)!==360))fail('Invalid circular loop.');
         if(Math.abs(r.arcAngle)===360&&!r.arcLoop)fail('Missing circular loop radius.');
@@ -118,6 +121,8 @@
       for(const median of d.medians)if(!Array.isArray(median.points)||median.points.some(p=>!finite(p.x)||!finite(p.y)||
         (p.curve!=null&&(!object(p.curve)||['in','out'].some(side=>!object(p.curve[side])||!finite(p.curve[side].x)||!finite(p.curve[side].y))))||!IntersectionGeometry.validNose(p.nose))||!IntersectionGeometry.validPadding(median))fail('Invalid median points.');
       for(const item of d.intersections)if(item.medians!=null&&(!Array.isArray(item.medians)||item.medians.some(m=>!IntersectionGeometry.validIsland(m))))fail('Invalid intersection medians.');
+      for(const item of [...d.medians,...d.intersections])
+        if(item.level!=null&&(!Number.isInteger(item.level)||item.level<1||item.level>10))fail('Invalid median or intersection level.');
       for(const item of d.intersections)if(item.trafficSignal!=null&&!Signals.validateSaved(item.trafficSignal))fail('Invalid traffic signal configuration.');
       for(const item of d.intersections)if(!Array.isArray(item.approaches)||item.approaches.length<2||item.approaches.some(a=>!object(a)||!finite(a.x)||!finite(a.y)||!finite(a.angle)))fail('Invalid intersection approaches.');
       for(const surface of d.surfaces) {
@@ -274,7 +279,12 @@
         else if(['none','density','speed','stopped'].includes(s.simulationOverlay))app.settings.set('simulationOverlay',s.simulationOverlay);
         if(finite(s.simulationPlaybackRate)&&s.simulationPlaybackRate>=1&&s.simulationPlaybackRate<=5)app.settings.set('simulationPlaybackRate',s.simulationPlaybackRate);
         if(typeof s.autoContrast==='boolean')app.settings.set('autoContrast',s.autoContrast);
+        if(typeof s.alignLaneDashes==='boolean')app.settings.set('alignLaneDashes',s.alignLaneDashes);
         if(['all','undo-redo','none'].includes(s.keybindMode))app.settings.set('keybindMode',s.keybindMode);
+        if(['right','bottom','top'].includes(s.configBarPosition))app.settings.set('configBarPosition',s.configBarPosition);
+        if(object(s.lateralMarkingDefaults))app.settings.set('lateralMarkingDefaults',s.lateralMarkingDefaults);
+        if(object(s.goreMarkingDefaults))app.settings.set('goreMarkingDefaults',s.goreMarkingDefaults);
+        if(object(s.elementDefaults))app.settings.set('elementDefaults',s.elementDefaults);
         app.shortcuts.restore(project.shortcuts??{});
       }
       loadWarnings.set(added, prepared.warnings);

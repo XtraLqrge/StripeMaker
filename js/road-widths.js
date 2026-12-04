@@ -1,4 +1,5 @@
-// Lane and endpoint overrides belong to this road, never to its neighbors.
+// The stored widths belong to each road. Continuations share a cross section
+// at the joint and blend back to their own widths along the road.
 (() => {
   let snapshot=null;
   const firstById=items=>{const map=new Map();for(const item of items)if(!map.has(item.id))map.set(item.id,item);return map;};
@@ -27,7 +28,7 @@
         append(byEnd,link.e,{approach,link,index});
       }
     }
-    return {roads,joints,widthLinks,gapBindings,gapLinks};
+    return {roads,joints,widthLinks,gapBindings,gapLinks,continuations:new Map()};
   }
   function withSnapshot(sheet,callback) {
     if(snapshot?.sheet===sheet)return callback();
@@ -42,6 +43,67 @@
   const snapshotFor=sheet=>snapshot?.sheet===sheet?(snapshot.index??=buildSnapshot(sheet)):null;
   const roadById=(sheet,id)=>{const index=snapshotFor(sheet);return index?index.roads.get(id):sheet.roads.find(r=>r.id===id);};
   const jointById=(sheet,id)=>{const index=snapshotFor(sheet);return index?index.joints.get(id):sheet.joints.find(j=>j.id===id);};
+  const laneLink = link => !link.pair && !link.beside && Number.isInteger(link.ai) && Number.isInteger(link.bi);
+  const bicycle = (road, lane) => road.laneTypes?.[lane]?.type && road.laneTypes[lane].type !== 'travel';
+  function continuationLinks(sheet, joint) {
+    const result = new Map();
+    const links = joint?.links ?? [];
+    if (!links.some(laneLink)) return result;
+    const attached = new Map(), directions = new Map();
+    for (const id of new Set(links.flatMap(link => [link.a, link.b]))) {
+      const road = roadById(sheet, id);
+      const e = road?.ends.findIndex(end => end.joint === joint.id);
+      if (e == null || e === -1) continue;
+      const item = { road, e };
+      attached.set(id, item);
+      append(directions, road.ends[e].sign ?? 1, item);
+    }
+    function joinBetween(first, second) {
+      const ids = new Set([first.road.id, second.road.id]);
+      const direct = links.filter(link => laneLink(link) && link.a !== link.b && ids.has(link.a) && ids.has(link.b));
+      const orderedShift = link => link.a === first.road.id ? link.ai - link.bi : link.bi - link.ai;
+      const link = direct[0];
+      if (!link || direct.some(other => orderedShift(other) !== orderedShift(link))) return null;
+      return { host: link.a, shift: orderedShift(link) };
+    }
+    function oppositeOf(item) {
+      const other = links.find(link => {
+        if (!link.pair) return false;
+        const id = link.a === item.road.id ? link.b : link.b === item.road.id ? link.a : null;
+        const peer = attached.get(id);
+        return peer && peer.road.ends.every((end, e) => end.joint === item.road.ends[1 - e].joint);
+      });
+      return other && attached.get(other.a === item.road.id ? other.b : other.a);
+    }
+    for (const direction of directions.values()) {
+      if (direction.length !== 2) continue;
+      const [first, second] = direction;
+      if (first.e === second.e || direction.some(({ road }) => road.sidewalk || road.keepWidthAtJoins)) continue;
+      let join = joinBetween(first, second);
+      if (!join) {
+        // Two-way sections may only store the snapped link on one direction.
+        // The opposite lanes continue along their shared median or centerline.
+        const a = oppositeOf(first), b = oppositeOf(second);
+        if (!a || !b || directions.get(a.road.ends[a.e].sign ?? 1)?.length !== 2) continue;
+        const reverse = joinBetween(a, b);
+        if (!reverse) continue;
+        join = { host: reverse.host === a.road.id ? first.road.id : second.road.id, shift: 0 };
+      }
+      result.set(first.road.id, { ...second, shift: -join.shift, follows: first.road.id !== join.host });
+      result.set(second.road.id, { ...first, shift: join.shift, follows: second.road.id !== join.host });
+    }
+    return result;
+  }
+  function continuation(sheet, road, e) {
+    const id = road.ends?.[e]?.joint;
+    if (id == null) return;
+    const joint = jointById(sheet, id);
+    if (!joint?.links?.length) return;
+    const index = snapshotFor(sheet);
+    if (!index) return continuationLinks(sheet, joint).get(road.id);
+    if (!index.continuations.has(joint.id)) index.continuations.set(joint.id, continuationLinks(sheet, joint));
+    return index.continuations.get(joint.id).get(road.id);
+  }
   function* approachLinks(sheet,road,joint) {
     const index=snapshotFor(sheet);if(index){yield* index.widthLinks.get(joint?.id)??[];return;}
     const candidates=new Map(),seen=new Set();
@@ -62,12 +124,18 @@
     if (road.centerlineTransition) return road.centerlineTransition[e ? "end" : "start"][lane] ?? laneWidth(road, lane);
     // FDM 223.2.2.1: bicycle width belongs to the bicycle facility. A travel
     // lane feed or a generic intersection mouth must not stretch it to 12 ft.
-    const type = road.laneTypes?.[lane]?.type;
-    if (type && type !== 'travel') return (road.perLaneWidths ? road.laneEndWidths?.[`${e}:${lane}`] : null) ?? laneWidth(road, lane);
+    if (bicycle(road, lane)) return (road.perLaneWidths ? road.laneEndWidths?.[`${e}:${lane}`] : null) ?? laneWidth(road, lane);
     const key = `${road.id}:${e}:${lane}`;
     if (!visiting.has(key) && road.ends?.[e]) {
       visiting.add(key);
       const joint = jointById(sheet,road.ends[e].joint);
+      const join = continuation(sheet, road, e);
+      const hostLane = lane + (join?.shift ?? 0);
+      if (join?.follows && !join.road.centerlineTransition && hostLane >= 0 && hostLane < join.road.lanes && !bicycle(join.road, hostLane)) {
+        const width = endWidth(sheet, join.road, join.e, hostLane, visiting);
+        visiting.delete(key);
+        return width;
+      }
       for (const link of joint?.links ?? []) {
         if (link.b !== road.id || link.bi !== lane || link.pair || link.beside || typeof link.ai !== 'number') continue;
         const receiver = roadById(sheet,link.a);
@@ -121,6 +189,55 @@
   // A bike lane keeps its own width (laneTypes) unless Per Lane widths sets one.
   const laneWidth = (road, lane) => (road.perLaneWidths ? road.laneWidths?.[lane] : null) ?? road.laneTypes?.[lane]?.width ?? road.laneWidth;
   const profileAt = (p, f) => widthAt(p.width, p.start, p.end, p.from + (p.to - p.from) * f);
+  const MAX_SHOULDER_FEET = 30;
+  function shoulderWidth(road, side) {
+    const value = Number(road?.shoulders?.[side === 'L' ? 'left' : 'right']);
+    return value > 0 ? Math.min(value, MAX_SHOULDER_FEET) : 0;
+  }
+  function shoulderEnds(sheet, road, side) {
+    const own = e => road.shoulderProfiles?.[side] ? profileAt(road.shoulderProfiles[side], e) : shoulderWidth(road, side);
+    return [0, 1].map(e => {
+      const width = own(e);
+      if (!width) return width;
+      const join = continuation(sheet, road, e);
+      if (!join) return width;
+      const other = join.road, otherEnd = join.e;
+      // An outer edge continues when its outer lane matches, or if the
+      // intervening lanes taper to zero at the joint.
+      const ownEdge = side === 'L' ? 0 : road.lanes - 1;
+      const otherEdge = (side === 'L' ? 0 : other.lanes - 1) - join.shift;
+      const step = side === 'L' ? 1 : -1;
+      const wider = (otherEdge - ownEdge) * step > 0 ? road : other;
+      const end = wider === road ? e : otherEnd;
+      const outer = side === 'L' ? 0 : wider.lanes - 1;
+      for (let i = 0; i < Math.abs(ownEdge - otherEdge); i++) {
+        const lane = outer + i * step, mode = wider.tapers?.[`${end}:${lane}`]?.mode ?? 'auto';
+        if (wider.centerlineTransition || bicycle(wider, lane) || (mode !== 'taper' && !(mode === 'auto' && sheet.autoTapers))) return width;
+      }
+      const profile = other.shoulderProfiles?.[side];
+      return Math.min(width, profile ? profileAt(profile, otherEnd) : shoulderWidth(other, side));
+    });
+  }
+  function shoulderAt(road, side, fraction, [start, end]) {
+    const profile = road.shoulderProfiles?.[side];
+    if (!profile) return widthAt(shoulderWidth(road, side), start, end, fraction);
+    return Math.max(0, Math.min(MAX_SHOULDER_FEET, profileAt(profile, fraction)
+      + widthAt(0, start - profileAt(profile, 0), end - profileAt(profile, 1), fraction)));
+  }
+  function splitShoulders(sheet, road, fraction) {
+    const before = {}, after = {};
+    for (const side of ['L', 'R']) {
+      const width = shoulderWidth(road, side);
+      const [start, end] = shoulderEnds(sheet, road, side);
+      const profile = road.shoulderProfiles?.[side];
+      if (!profile && start === width && end === width) continue;
+      const p = profile ?? { width, start, end, from: 0, to: 1 };
+      const middle = p.from + (p.to - p.from) * fraction;
+      before[side] = { ...p, to: middle };
+      after[side] = { ...p, from: middle };
+    }
+    return [before, after];
+  }
   function splitWidths(sheet, road, fraction) {
     const before = [], after = [];
     for (let lane = 0; lane < road.lanes; lane++) {
@@ -192,7 +309,8 @@
     }
     return [before,after];
   }
-  const api = { withSnapshot, invalidateSnapshot, gapAt,splitGaps,endGaps, endWidth, widthAt, laneWidth, laneAt, splitWidths };
+  const api = { withSnapshot, invalidateSnapshot, gapAt,splitGaps,endGaps, endWidth, widthAt, laneWidth, laneAt, splitWidths,
+    shoulderWidth, shoulderEnds, shoulderAt, splitShoulders };
   if (typeof module !== 'undefined') module.exports = api;
   else (window.StripeMaker ??= {}).roadWidths = api;
 })();

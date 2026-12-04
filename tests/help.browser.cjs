@@ -1,4 +1,4 @@
-/* Help window: the toolbar's last button opens help.html (the StripeMaker User
+/* Help window: the toolbar's Help button opens help.html (the StripeMaker User
    Guide) in its own window. Checks the table of contents and collapsible
    sections, topic pages, links, Back/Forward/Home, search, theme sync, narrow
    windows, the standalone page, and the ? shortcut. Run with an isolated
@@ -12,7 +12,7 @@ const P=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(`app: ${e.message}`));
   const url=process.env.STRIPEMAKER_URL||pathToFileURL(path.resolve(__dirname,'../index.html')).href;
   await page.goto(url);await page.waitForFunction(()=>StripeMaker.sheets.ready);
-  assert.equal(await page.locator('#configBar > *').last().getAttribute('id'),'helpButton','Help is the last toolbar control');
+  assert(await page.locator('#configBar #helpButton').isVisible(),'Help is on the toolbar');
 
   const [help]=await Promise.all([context.waitForEvent('page'),page.click('#helpButton')]);
   help.on('pageerror',e=>errors.push(`help: ${e.message}`));

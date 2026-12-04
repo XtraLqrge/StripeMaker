@@ -266,7 +266,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await page.locator("#deleteIntersection").click();
 
     // Exports draw it as vectors, without the screen guides.
-    await page.getByRole("button", { name: "Download", exact: true }).click();
+    await page.getByRole("button", { name: "Export", exact: true }).click();
     await page.locator('[data-format="pdf"]').click();
     const downloading = page.waitForEvent("download");
     await page.locator("#downloadSheet").click();

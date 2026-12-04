@@ -71,7 +71,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await page.waitForFunction(() => StripeMaker.sheets.ready && StripeMaker.sheets.selected?.intersections?.length);
     assert.equal(JSON.stringify(await state()), saved, 'all painted settings persist');
     assert.equal((await stripes()).length, 2, 'painted medians redraw after reload');
-    await page.getByRole('button', { name: 'Download', exact: true }).click();
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
     await page.locator('[data-format="pdf"]').click();
     const downloading = page.waitForEvent('download');
     await page.locator('#downloadSheet').click();

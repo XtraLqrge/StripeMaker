@@ -1,15 +1,49 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {endWidth,widthAt,laneAt,splitWidths}=require('../js/road-widths.js');
+const {endWidth,widthAt,laneAt,splitWidths,shoulderEnds,shoulderAt,splitShoulders}=require('../js/road-widths.js');
 const road=(id,laneWidth,start,end)=>({id,laneWidth,ends:[{joint:start},{joint:end}]});
-test('joined roads keep independent widths on either side of a node',()=>{
- const a=road(1,10,1,2),b=road(2,16,2,3);
+test('all continuing lanes match at a saved join and retain their nominal widths away from it',()=>{
+ const a={...road(1,10,1,2),lanes:2,perLaneWidths:true,laneEndWidths:{'1:1':11}};
+ const b={...road(2,16,2,3),lanes:2};
  const s={roads:[a,b],joints:[{id:1},{id:2,links:[{a:1,b:2,ai:0,bi:0}]},{id:3}]};
- assert.equal(endWidth(s,a,1),10);assert.equal(endWidth(s,b,0),16);
+ assert.deepEqual([0,1].map(lane=>endWidth(s,b,0,lane)),[10,11]);
+ assert.deepEqual([0,1].map(lane=>laneAt(s,b,lane,.25)),[13,13.5]);
+ assert.deepEqual([0,1].map(lane=>laneAt(s,b,lane,.5)),[16,16]);
  assert.equal(endWidth(s,a,0),10);
  assert.equal(widthAt(10,10,13,0),10);assert.equal(widthAt(10,10,13,.5),10);assert.equal(widthAt(10,10,13,1),13);
  assert(widthAt(10,10,13,.75)>10);assert(widthAt(10,10,13,.75)<13);
  assert(Math.abs(widthAt(10,10,13,.99999)-13)<1e-8);
+});
+test('shoulders taper to the narrower side and keep their shape when cut',()=>{
+ const a={...road(1,10,1,2),lanes:2,shoulders:{left:6,right:10}};
+ const b={...road(2,16,2,3),lanes:2,shoulders:{right:4}};
+ const s={roads:[a,b],joints:[{id:2,links:[{a:1,b:2,ai:1,bi:1,feed:true}]}]};
+ assert.deepEqual(shoulderEnds(s,a,'L'),[6,0]);
+ assert.deepEqual(shoulderEnds(s,a,'R'),[10,4]);
+ assert.deepEqual(shoulderEnds(s,b,'R'),[4,4]);
+ assert.equal(shoulderAt(a,'R',.75,[10,4]),7);
+ const [before,after]=splitShoulders(s,a,.8);
+ const first={...a,ends:[a.ends[0],{joint:4}],shoulderProfiles:before};
+ const last={...a,id:3,ends:[{joint:4},a.ends[1]],shoulderProfiles:after};
+ const cut={roads:[first,last,b],joints:[
+  {id:4,links:[{a:1,b:3,ai:0,bi:0}]},{id:2,links:[{a:3,b:2,ai:1,bi:1,feed:true}]}
+ ]};
+ const sample=(sheet,r,side,f)=>shoulderAt(r,side,f,shoulderEnds(sheet,r,side));
+ for(const side of ['L','R'])for(const f of [0,.2,.4,.8,1]){
+  assert(Math.abs(sample(cut,first,side,f)-sample(s,a,side,.8*f))<1e-9);
+  assert(Math.abs(sample(cut,last,side,f)-sample(s,a,side,.8+.2*f))<1e-9);
+ }
+ s.joints[0].links=[];
+ assert.deepEqual(shoulderEnds(s,a,'R'),[10,10],'disconnecting restores the configured width');
+});
+test('an added outer lane can taper beside a shoulder transition',()=>{
+ const a={...road(1,10,1,2),lanes:2,shoulders:{right:5}};
+ const b={...road(2,16,2,3),lanes:3,shoulders:{right:9}};
+ const s={roads:[a,b],joints:[{id:2,links:[{a:1,b:2,ai:0,bi:0}]}],autoTapers:true};
+ assert.deepEqual([0,1,2].map(lane=>endWidth(s,b,0,lane)),[10,10,16]);
+ assert.deepEqual(shoulderEnds(s,b,'R'),[5,9]);
+ b.tapers={'0:2':{mode:'none'}};
+ assert.deepEqual(shoulderEnds(s,b,'R'),[9,9],'an untapered extra lane keeps its own outside edge');
 });
 test('each intersection end and opposite direction may have a different width',()=>{
  const a=road(1,12,1,2),b=road(2,12,2,1);

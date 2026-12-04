@@ -1309,6 +1309,53 @@
         fields,
       );
     }
+    function shoulderCorners(sheet, item) {
+      if (!sheet.roads.some(road => road.shoulders)) return [];
+      const at = (a, incoming) => {
+        const direction = (incoming ? a.incoming : a.outgoing) ? incoming : !incoming;
+        const e = Number(direction), lane = (direction ? a.inLanes : a.outLanes)?.at(-1);
+        const link = a.links?.find(link => link.e === e && link.to === lane);
+        let road = sheet.roads.find(road => road.id === (link?.road ?? a.binding?.road));
+        if (road && !link && a.binding.e !== e) road = roads.pairOf(sheet, road);
+        if (!road) return { width: 0 };
+        const side = direction === incoming ? 'R' : 'L';
+        const surface = (item.level ?? 1) > 1 ? 'concrete'
+          : app.levels?.elevatedRoad(sheet, road.id) ? 'asphalt' : road.shoulders?.surface ?? 'asphalt';
+        return { width: app.roadWidths.shoulderEnds(sheet, road, side)[e], surface };
+      };
+      const ordered = G.ordered(item);
+      return ordered.flatMap((a, i) => {
+        const b = ordered[(i + 1) % ordered.length], start = at(a, false), end = at(b, true);
+        if (!(start.width || end.width)) return [];
+        const inner = (round(item) ? RB.cornerPoints(item, a, margin) : G.corner(a, b, margin).points).slice();
+        if (inner.length < 2) return [];
+        if (inner.length === 2) inner.splice(1, 0, G.mul(G.add(inner[0], inner[1]), .5));
+        const along = [0];
+        for (let j = 1; j < inner.length; j++) along.push(along[j - 1] + G.length(G.sub(inner[j], inner[j - 1])));
+        const outer = inner.map((point, j) => {
+          const s = along[j] / (along.at(-1) || 1), f = s * s * (3 - 2 * s);
+          const tangent = G.unit(G.sub(inner[Math.min(j + 1, inner.length - 1)], inner[Math.max(0, j - 1)]));
+          return G.add(point, G.mul({ x: tangent.y, y: -tangent.x }, start.width + (end.width - start.width) * f));
+        });
+        outer[0] = G.edge(a, false, margin + start.width);
+        outer[outer.length - 1] = G.edge(b, true, margin + end.width);
+        const middle = Math.min(inner.length - 2, Math.max(1, along.findIndex(s => s >= along.at(-1) / 2)));
+        const surfaces = [start.surface ?? end.surface, end.surface ?? start.surface];
+        const crosswalk = outer.map((p, j) => surfaces[j <= middle ? 0 : 1] === 'concrete' ? p : inner[j]);
+        const bands = surfaces[0] === surfaces[1] ? [[0, inner.length - 1, surfaces[0]]]
+          : [[0, middle, surfaces[0]], [middle, inner.length - 1, surfaces[1]]];
+        return [{ approach: a.id, crosswalk, bands: bands.map(([lo, hi, surface]) => ({
+          surface, points: [...inner.slice(lo, hi + 1), ...outer.slice(lo, hi + 1).reverse()],
+        })) }];
+      });
+    }
+    function drawShoulders(sheet, item, parent, convert) {
+      for (const { bands } of shoulderCorners(sheet, item)) for (const { surface, points } of bands) {
+        const fill = roads.shoulderStyle(surface);
+        svg('path', { d: path(points.map(convert)), fill, stroke: fill, 'stroke-width': .5,
+          'data-intersection-shoulder': surface }, parent);
+      }
+    }
     // An intersection on an elevated level (Levels) has a concrete deck.
     function drawPavement(item, parent, convert, concrete = null) {
       if (round(item)) return drawRoundaboutPavement(item, parent, convert, concrete);
@@ -2916,7 +2963,7 @@
       },
       // An intersection on free road ends (right-click Make Intersection): one
       // approach per end, each adopting that road's cross section.
-      makeAt(sheet, point, joints, { combineDivided = false } = {}) {
+      makeAt(sheet, point, joints, { combineDivided = false, level = 1 } = {}) {
         const ends = roads.intersectionEnds(sheet).filter((end) => joints.includes(end.joint));
         if (ends.length < 2) return null;
         const item = G.create();
@@ -2924,6 +2971,7 @@
         let n = 1;
         while (names.has(`Intersection ${n}`)) n++;
         Object.assign(item, { name: `Intersection ${n}`, x: point.x, y: point.y });
+        if (level > 1) item.level = level;
         item.approaches = ends.map((end) => {
           const a = G.approach(0);
           adopt(sheet, item, a, end);
@@ -3022,6 +3070,9 @@
         for (const item of sheet.intersections ?? []) {
           reconcile(sheet, item, solved);
           paved.push(outline(item, margin).map((p) => world(sheet, item, p)));
+          const shoulders = new Map(shoulderCorners(sheet, item).map(corner => [corner.approach, corner]));
+          for (const corner of shoulders.values()) for (const band of corner.bands)
+            paved.push(band.points.map(p => world(sheet, item, p)));
           for (const median of item.medians ?? []) {
             const points=islandSurface(median,G.islandOutline(item,median).map(p=>world(sheet,item,p)),12/sheet.inchesPerPixel);
             if(points.length<3)continue;
@@ -3037,6 +3088,7 @@
             const add = (points, approach, side) => {
               const edge = points.map((p) => world(sheet, item, p));
               edge.on = { intersection: item.id, approach, side };
+              if (side === 'corner' && shoulders.has(approach)) edge.crosswalk = shoulders.get(approach).crosswalk.map(p => world(sheet, item, p));
               edges.push(edge);
               if (edge.length) corners.push({ ...edge[0], on: { ...edge.on, f: 0 } }, { ...edge.at(-1), on: { ...edge.on, f: 1 } });
             };
@@ -3075,6 +3127,7 @@
             for (const [side, points] of Object.entries(sides)) {
               const edge = points.map((p) => world(sheet, item, p));
               edge.on = { intersection: item.id, approach: a.id, side };
+              if (side === 'corner' && shoulders.has(a.id)) edge.crosswalk = shoulders.get(a.id).crosswalk.map(p => world(sheet, item, p));
               edges.push(edge);
               if (edge.length)
                 corners.push(
@@ -3086,17 +3139,17 @@
         }
         return { edges, corners, paved, holes };
       },
-      // Ground-level intersections; `slot(level)` gives the group for an elevated
-      // one (null when its level is hidden), drawn later over lower levels.
+      // Ground-level intersections are drawn before the elevated levels.
       draw(sheet, layers, solved, only = (item) => (item.level ?? 1) === 1) {
         const edgeCuts=roads.medianEdgeCuts(sheet,solved??roads.solve(sheet));
-        const cuts = solved?.crosswalkCuts ?? app.markings?.crosswalkCuts(sheet, solved) ?? [];
+        const allCuts = solved?.crosswalkCuts ?? app.markings?.crosswalkCuts(sheet, solved) ?? [];
         for (const item of sheet.intersections ?? []) {
           if (!only(item)) continue;
+          const cuts = allCuts.filter(cut => cut.level == null || cut.level === (item.level ?? 1));
           reconcile(sheet, item, solved);
           const gores=(sheet.gores??[]).filter(g=>g.intersection===item.id);
           const key=JSON.stringify([sheet.id,sheet.inchesPerPixel,app.traffic.reversed,item,sheet.lines,cuts,edgeCuts,gores,
-            gores.length?[sheet.roads,sheet.joints]:null]);
+            gores.length || sheet.roads.some(road => road.shoulders) ? [sheet.roads,sheet.joints,sheet.bridges] : null]);
           const cached=pavementDrawingCache.get(item);
           if(cached?.key===key && cached.sheet===sheet){
             for(const name of ['pavement','markings','selection'])layers[name].append(...cached.nodes[name]);
@@ -3104,6 +3157,7 @@
           }
           const counts=Object.fromEntries(['pavement','markings','selection'].map(name=>[name,layers[name].childNodes.length]));
           const convert = (p) => world(sheet, item, p);
+          drawShoulders(sheet, item, layers.pavement, convert);
           drawPavement(item, layers.pavement, convert);
           drawMarkings(item, layers.markings, convert, cuts,edgeCuts);
           roads.drawIntersectionGores(sheet,item,layers,solved,cuts);
@@ -3112,17 +3166,20 @@
           pavementDrawingCache.set(item,{sheet,key,nodes});
         }
       },
-      drawElevated(sheet, slot, solved) {
-        const cuts = solved?.crosswalkCuts ?? app.markings?.crosswalkCuts(sheet, solved) ?? [];
+      drawElevated(sheet, place, solved) {
+        const allCuts = solved?.crosswalkCuts ?? app.markings?.crosswalkCuts(sheet, solved) ?? [];
         for (const item of sheet.intersections ?? []) {
-          const level = item.level ?? 1, parent = level > 1 && slot(level);
+          const level = item.level ?? 1, parent = level > 1 && place.slot(level);
           if (!parent) continue;
+          const cuts = allCuts.filter(cut => cut.level == null || cut.level === level);
           reconcile(sheet, item, solved);
           const convert = (p) => world(sheet, item, p);
+          drawShoulders(sheet, item, place.shoulderSlot(level), convert);
           drawPavement(item, parent, convert, roads.medianStyle.concrete);
           drawMarkings(item, parent, convert, cuts);
           roads.drawIntersectionGores(sheet,item,{pavement:parent,markings:parent,selection:parent},solved,cuts);
           drawIslands(sheet,item,parent,convert);
+          app.longitudinal.drawMovementLines(sheet, parent, on => on.intersection === item.id);
         }
       },
       refreshOverlay,

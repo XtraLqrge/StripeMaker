@@ -30,12 +30,27 @@
     let crosswalkStart = null;          // a crosswalk's first end, until the second click
     let tracks = new Map(), drawn = new Map(), tracksReady = true;
     // The next marking's settings; a selected marking's settings show instead.
-    const draft = { type: 'through', text: '', gap: C.LINE_GAP.min, route: '95', size: 'arterial', speed: 'fast',
-      contrast: false, contrastStyle: 'border', all: false, spacing: C.ARROW_SPACING, width: C.CROSSWALK.width };
+    const defaultTypes = new Map(C.catalog.filter(item => item.kind !== 'surface').map(item => [item.id,item]));
+    let preferences = app.settings.get('lateralMarkingDefaults');
+    const defaultType = () => defaultTypes.has(preferences.type) ? preferences.type : 'through';
+    const profileFor = type => Object.hasOwn(preferences.profiles, type) ? preferences.profiles[type] : undefined;
+    function makeDraft(type) {
+      const draft = {
+        type, text: '', gap: C.LINE_GAP.min, route: '95', size: 'arterial', speed: 'fast',
+        contrast: false, contrastStyle: 'border', all: false,
+        spacing: C.find(type)?.repeat ?? C.ARROW_SPACING, width: C.CROSSWALK.width,
+        ...profileFor(type),
+      };
+      if (!C.variantsFor(draft)?.some(([value]) => value === draft.variant)) delete draft.variant;
+      if (draft.route.length > (C.find(type)?.digits ?? 3)) draft.route = '95';
+      return draft;
+    }
+    let draft = makeDraft(defaultType());
+    let defaultDraft = null;
 
     const active = () => !panel.hidden && tab === 'lateral';
     const current = () => sheets.selected?.markings?.find(m => m.id === selected) ?? null;
-    const model = () => current() ?? draft;
+    const model = () => defaultDraft ?? current() ?? draft;
     const copyOptions = (from, to) => {
       for (const key of ['customImage', 'imageWidth', 'imageLength', 'imageOffset', 'variant', 'message', 'extent', 'count', 'tableWidth', 'tone', 'enhanced', 'crosswalkColor', 'hideTransverse', 'evenBars', 'barSpacing', 'barStyle', 'forceBars', 'barAngle', 'aesthetic', 'aestheticColor', 'aestheticImage', 'imageFit']) if (from[key] != null) to[key] = from[key];
       return to;
@@ -78,7 +93,7 @@
       if (cached && cached.key === trackGeometryKey(sheet)) return cached.tracks;
       const list = [];
       for (const t of app.roadEditor.laneTracks(sheet, solved)) {
-        list.push(prepare({ key: `r:${t.road}`, on: { road: t.road }, line: t.line, markingEdges:t.markingEdges,bikeLanes:t.bikeLanes,placementBounds:t.placementBounds,
+        list.push(prepare({ key: `r:${t.road}`, on: { road: t.road }, line: t.line, markingEdges:t.markingEdges,bikeLanes:t.bikeLanes,placementBounds:t.placementBounds,pavementMargins:t.pavementMargins,
           bounds: t.laneBounds ?? t.bounds.map(b => b.slice(0, -1).map((left, k) => [left, b[k + 1]])) }));
       }
       for (const t of app.intersections?.laneTracks?.(sheet) ?? []) list.push(prepare(t));
@@ -274,7 +289,7 @@
     function pavementEdges(sheet, solved) {
       // The solved geometry belongs to one render. Reuse the exact same edge
       // samples for every crosswalk end in the current lane-track collection.
-      const edgeKey=()=>trackGeometryKey(sheet);
+      const edgeKey = () => JSON.stringify([trackGeometryKey(sheet), sheet.bridges]);
       const cached=solved?.markingPavementEdges??pavementCache.get(sheet);
       if(cached&&cached.tracks===tracks&&cached.key===edgeKey())return cached.edges;
       const margin = 8 / sheet.inchesPerPixel, edges = [];  // edge of traveled way to edge of pavement
@@ -292,19 +307,23 @@
       });
       for (const track of roads) {
         // Shoulders widen the pavement: crosswalk ends meet the shoulder edge.
-        const road = sheet.roads?.find(r => r.id === track.on.road), shoulder = side => (app.roadEditor?.shoulderFeet?.(road, side) ?? 0) * ppf(sheet);
-        const sides = centered(track) ? [['R', track.count, margin + shoulder('R')]] : [['L', 0, -margin - shoulder('L')], ['R', track.count, margin + shoulder('R')]];
-        for (const [side, k, extra] of sides) {
+        const road = sheet.roads.find(road => road.id === track.on.road);
+        const sides = centered(track) ? [['R', track.count]] : [['L', 0], ['R', track.count]];
+        for (const [side, k] of sides) {
+          const apron = side === 'L' ? -margin : margin;
+          const extra = track.pavementMargins?.[side] ?? apron;
           const points = (k===0?leftEdges.get(track):boundaryLine(track,k)).map((p, i) => {
             const t = track.tangents[i];
-            return { x: p.x - t.y * extra, y: p.y + t.x * extra };
+            const concrete = road && (app.levels?.concreteShoulderAt(sheet, road, p) ?? road.shoulders?.surface === 'concrete');
+            const width = concrete ? (Array.isArray(extra) ? extra[i] : extra) : apron;
+            return { x: p.x - t.y * width, y: p.y + t.x * width };
           });
           edges.push({ points, on: { road: track.on.road, side } });
         }
       }
       for (const edge of app.intersections?.boundaries(sheet).edges ?? [])
         if (edge.on.side === 'corner' || edge.on.side === 'median' || edge.on.side === 'island' || edge.on.side.startsWith('split-') || edge.on.side.startsWith('gore-') || /^(splitter|apron)-\d+$/.test(edge.on.side))
-          edges.push({ points: edge, on: { ...edge.on } });
+          edges.push({ points: edge.crosswalk ?? edge, on: { ...edge.on } });
       // Boundary reconciliation can normalize attachments. Capture its final
       // inputs, so a later geometry edit cannot reuse an earlier boundary.
       const stored={key:edgeKey(),tracks,edges};
@@ -362,7 +381,7 @@
     }
     // Where the crosswalk's centerline crosses each lane line and lane center, with
     // that lane's direction of travel, for special emphasis bars (sheet 9).
-    function barsAcross(a, b, sheet = sheets.selected) {
+    function barsAcross(a, b, sheet = sheets.selected, level = 1) {
       const bars = [], centers = [];
       const hit = (p, q) => {
         const d1 = { x: b.x - a.x, y: b.y - a.y }, d2 = { x: q.x - p.x, y: q.y - p.y };
@@ -384,7 +403,15 @@
       for (const track of tracks.values()) {
         // A gore has two different edges at one lane boundary. Keep both,
         // and locate each lane center within its own riding space.
-        const at = Array.from({ length: track.count }, (_, lane) => [0, 1].map(side => firstHit(
+        const firstOnLevel = line => {
+          const point = firstHit(line);
+          if (!point) return null;
+          const targetLevel = track.on.intersection != null
+            ? sheet.intersections.find(item => item.id === track.on.intersection)?.level ?? 1
+            : app.levels?.surfaceLevelAt(sheet, point, track.on.road) ?? 1;
+          return targetLevel === level ? point : null;
+        };
+        const at = Array.from({ length: track.count }, (_, lane) => [0, 1].map(side => firstOnLevel(
           track.markingLaneEdges?.[lane]?.[side] ?? track.markingEdges?.[lane + side] ?? track.line.map((p, i) => {
             const offset = track.bounds[i][lane][side], t = track.tangents[i];
             return { x: p.x - t.y * offset, y: p.y + t.x * offset };
@@ -411,7 +438,10 @@
       // Marked gores between separate roads also get one 24" bar on each
       // bounding line (711-001 sheet 9 lane-line bar placement). Deduplicate
       // coincident shared edges at a gore tip.
-      for (const edge of app.roadEditor.paintedGoreEdges?.(sheet) ?? []) addBar(firstHit(edge));
+      for (const edge of app.roadEditor.paintedGoreEdges?.(sheet) ?? []) {
+        const point = firstHit(edge);
+        if (point && (app.levels?.surfaceLevelAt(sheet, point, edge.road) ?? 1) === level) addBar(point);
+      }
       // A two-way road's centerline: two left edges 10" apart (no median).
       const k = ppf(sheet);
       centers.forEach((p, i) => centers.slice(i + 1).forEach(q => {
@@ -426,7 +456,7 @@
       if (!a || !b || Math.hypot(b.x - a.x, b.y - a.y) < k) return null;
       const feet = p => ({ x: p.x / k, y: p.y / k });
       const forced = forceBars(marking);
-      const bars = forced ? [] : barsAcross(a, b, sheet);
+      const bars = forced ? [] : barsAcross(a, b, sheet, crosswalkLevel(sheet, marking, a, b));
       const g = C.crosswalk(marking, { ...feet(a), t: a.t }, { ...feet(b), t: b.t }, bars.map(bar => ({ ...feet(bar), t: bar.t, width:bar.width })));
       const parts = g.parts.map(part => ({ ...part, rings: part.rings.map(r => r.map(([x, y]) => ({ x: x * k, y: y * k }))) }));
       return { crosswalk: true, a, b, length: g.length, copies: [{ parts, hit: box(parts.length ? parts.flatMap(p => p.rings.flat()) : [a, b].flatMap(p => { const t = unitVector(a, b), h = (marking.width ?? C.CROSSWALK.width) * k / 2; return [{ x: p.x - t.y * h, y: p.y + t.x * h }, { x: p.x + t.y * h, y: p.y - t.x * h }]; }), unitVector(a, b)), center: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }] };
@@ -437,6 +467,17 @@
     // 711-001 sheet 9: longitudinal lane striping stops at the transverse
     // crosswalk lines. Otherwise the second buffer stripe adds paint beside
     // the emphasis bar, making the combined marking wider.
+    function crosswalkLevel(sheet, marking, a, b) {
+      const on = marking.a?.on ?? marking.b?.on;
+      if (on?.intersection != null) return sheet.intersections.find(item => item.id === on.intersection)?.level ?? 1;
+      const start = marking.a?.on ? a : b, other = start === a ? b : a;
+      // Check just inside an anchored pavement edge, including at bridge ends.
+      const fraction = on?.road != null ? .025 : .5;
+      const point = app.itemTransform.apply(marking, {
+        x: start.x + (other.x - start.x) * fraction, y: start.y + (other.y - start.y) * fraction,
+      });
+      return app.levels?.surfaceLevelAt(sheet, point, on?.road) ?? 1;
+    }
     function crosswalkCuts(sheet, solved) {
       const crossings=(sheet.markings??[]).filter(marking=>kindOf(marking)==='crosswalk');
       if(!crossings.length)return [];
@@ -448,10 +489,31 @@
         if(!a||!b)continue;
         const toFeet=p=>({...p,x:p.x/scale,y:p.y/scale});
         const parts=C.crosswalk({...marking,type:'crosswalk',enhanced:false,aesthetic:false,contrast:false},toFeet(a),toFeet(b)).parts;
+        if (parts.length < 2) continue;
         const first=parts[0].rings[0],second=parts[1].rings[0];
-        cuts.push([first[0],first[1],second[1],second[0]].map(([x,y])=>app.itemTransform.apply(marking,{x:x*scale,y:y*scale})));
+        const cut = [first[0],first[1],second[1],second[0]].map(([x,y])=>app.itemTransform.apply(marking,{x:x*scale,y:y*scale}));
+        cut.center = { x: cut.reduce((sum, p) => sum + p.x, 0) / 4, y: cut.reduce((sum, p) => sum + p.y, 0) / 4 };
+        cut.level = crosswalkLevel(sheet, marking, a, b);
+        cuts.push(cut);
       }
       return cuts;
+    }
+    function cutsForRoad(sheet, cuts, road) {
+      if (!sheet.bridges?.length) return cuts.filter(cut => (cut.level ?? 1) === 1);
+      const track = tracks.get(`r:${road}`);
+      return cuts.filter(cut => {
+        const { center } = cut;
+        if (!center) return true;
+        let nearest = center, closest = Infinity;
+        for (let i = 1; track && i < track.line.length; i++) {
+          const a = track.line[i - 1], b = track.line[i], dx = b.x - a.x, dy = b.y - a.y;
+          const f = Math.max(0, Math.min(1, ((center.x - a.x) * dx + (center.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+          const point = { x: a.x + dx * f, y: a.y + dy * f };
+          const distance = Math.hypot(center.x - point.x, center.y - point.y);
+          if (distance < closest) { nearest = point; closest = distance; }
+        }
+        return (app.levels?.surfaceLevelAt(sheet, nearest, road) ?? 1) === cut.level;
+      });
     }
     // Both ends of every crosswalk, each with the other end, for sidewalks
     // to snap square to (sheet pixels, after any placement transform).
@@ -520,7 +582,8 @@
         let shown = false, contrasted = null;
         placed.copies.forEach((copy, i) => {
           const center = copy.center ?? copy.hit.reduce((c, p, j, all) => ({ x: c.x + p.x / all.length, y: c.y + p.y / all.length }), { x: 0, y: 0 });
-          const into = place ? place(center, road, marking.on?.intersection) : parent;
+          const into = place ? placed.crosswalk
+            ? place.slot(crosswalkLevel(sheet, marking, placed.a, placed.b)) : place(center, road, marking.on?.intersection) : parent;
           if (!into) return;
           // Settings › High contrast on elevated levels: on a concrete deck the
           // unit gets black contrast (FDM 230.3.1.3) unless it already has it.
@@ -1044,10 +1107,14 @@
         else delete m.repeat;
         changed('Marking changed.');
       } else {
-        draft.type = type;
-        if (!C.variantsFor(draft)?.some(([v]) => v === draft.variant)) delete draft.variant;
-        if (text != null) draft.text = text;
-        if (item.repeat) draft.spacing = item.repeat;
+        if (profileFor(type) || profileFor(draft.type)) {
+          draft = makeDraft(type);
+        } else {
+          draft.type = type;
+          if (!C.variantsFor(draft)?.some(([v]) => v === draft.variant)) delete draft.variant;
+          if (text != null) draft.text = text;
+          if (item.repeat) draft.spacing = item.repeat;
+        }
         updatePanel();
         tell(item.kind === 'crosswalk' ? CROSSWALK_HINT : HOVER_HINT);
       }
@@ -1072,6 +1139,13 @@
 
     // Field edits apply to the selected marking, or to the next one placed.
     function edit(apply) {
+      if (defaultDraft) {
+        apply(defaultDraft);
+        app.settings.set('lateralMarkingDefaults', {
+          type: defaultType(), profiles: { ...preferences.profiles, [defaultType()]: defaultDraft },
+        });
+        return;
+      }
       const m = current();
       if (m) { apply(m); changed(); }
       else { apply(draft); updatePanel(); if (hover?.point) hover = refreshHover(hover.point); refreshOverlay(); }
@@ -1176,9 +1250,9 @@
       m.aestheticColor = event.target.value; m.tone = 'custom';
     }));
     pair('markingSpacing', (m, v) => {
-      if (m === draft) m.spacing = v;
+      if (m === draft || m === defaultDraft) m.spacing = v;
       else m.repeat = { ...(m.repeat ?? { length: 0 }), spacing: v };
-    }, () => (model() === draft ? draft.spacing : model().repeat?.spacing ?? draft.spacing));
+    }, () => model().spacing ?? model().repeat?.spacing ?? draft.spacing);
     get('markingRepeatLength').addEventListener('input', event => {
       const value = event.target.valueAsNumber, m = current();
       if (!m || !Number.isFinite(value) || value < 0) return;
@@ -1196,36 +1270,41 @@
     get('markingAllLanes').addEventListener('change', event => edit(m => { if (event.target.checked) m.all = true; else delete m.all; }));
     get('markingContrast').addEventListener('change', event => edit(m => {
       const style = get('markingContrastStyle').value;
-      if (m === draft) m.contrast = event.target.checked;
+      if (m === draft || m === defaultDraft) m.contrast = event.target.checked;
       else if (event.target.checked) m.contrast = style; else delete m.contrast;
     }));
     get('markingContrastStyle').addEventListener('change', event => edit(m => {
-      if (m === draft) m.contrastStyle = event.target.value;
+      if (m === draft || m === defaultDraft) m.contrastStyle = event.target.value;
       else if (m.contrast) m.contrast = event.target.value;
     }));
 
     function updatePanel() {
-      const sheet = sheets.selected, m = model(), item = C.find(m.type), kind = item?.kind;
+      const sheet = sheets.selected;
       if (selectedSheet !== sheet) selected = null;
-      const editing = Boolean(current());
-      get('deleteMarking').disabled = !editing;
-      const name = kind === 'word' ? (C.textLines(m.text).join(' / ') || 'Word marking') : item?.name ?? '';
-      get('markingName').textContent = editing ? `Selected: ${name}` : name;
-      const preview = { ...m };
-      if (kind === 'word' && !C.textLines(m.text).length) preview.text = 'ONLY';
-      if (draft === m && m.contrast) preview.contrast = m.contrastStyle;
-      get('markingPreview').src = thumbnail({ ...preview, id: undefined, on: undefined, back: undefined, repeat: undefined });
+      const m = model(), item = C.find(m.type), kind = item?.kind;
+      const editing = !defaultDraft && Boolean(current());
+      if (!defaultDraft) {
+        get('deleteMarking').disabled = !editing;
+        const name = kind === 'word' ? (C.textLines(m.text).join(' / ') || 'Word marking') : item?.name ?? '';
+        get('markingName').textContent = editing ? `Selected: ${name}` : name;
+        const preview = { ...m };
+        if (kind === 'word' && !C.textLines(m.text).length) preview.text = 'ONLY';
+        if (!editing && m.contrast) preview.contrast = m.contrastStyle;
+        get('markingPreview').src = thumbnail({ ...preview, id: undefined, on: undefined, back: undefined, repeat: undefined });
+      }
       const set = (id, value) => { if (document.activeElement !== get(id)) get(id).value = value; };
       get('customImageFields').hidden = kind !== 'image';
       set('customImageWidth', m.imageWidth ?? 8); set('customImageLength', m.imageLength ?? 8); set('customImageOffset', m.imageOffset ?? 0);
       get('customImageName').textContent = m.customImage?.name ?? 'No image uploaded.';
-      const variants = C.variantsFor(m);
+      const aesthetic = C.isAesthetic(m);
+      const variants = C.variantsFor(m)?.filter(([value]) => !defaultDraft || value !== 'image');
       get('markingVariantFields').hidden = !variants;
       if (variants) {
         const select = get('markingVariant');
-        if (select.dataset.family !== m.type) {
+        const family = `${m.type}:${aesthetic}:${Boolean(defaultDraft)}`;
+        if (select.dataset.family !== family) {
           select.replaceChildren(...variants.map(([value, label]) => new Option(label, value)));
-          select.dataset.family = m.type;
+          select.dataset.family = family;
         }
         set('markingVariant', m.variant ?? variants[0][0]);
       }
@@ -1237,7 +1316,6 @@
       get('markingTickCountFields').hidden = m.type !== 'speedReduction'; set('markingTickCount', m.count ?? C.TICKS.count);
       get('markingTableFields').hidden = m.type !== 'speedHump' || !/^(table|crosswalk)/.test(m.variant ?? '');
       set('markingTableWidth', m.tableWidth ?? C.HUMP.table); set('markingTableWidthValue', m.tableWidth ?? C.HUMP.table);
-      const aesthetic = C.isAesthetic(m);
       get('markingCrosswalkColorRow').hidden = kind !== 'crosswalk';
       set('markingCrosswalkColor', m.crosswalkColor === 'yellow' ? 'yellow' : 'white');
       get('markingEnhancedRow').hidden = kind !== 'crosswalk';
@@ -1291,20 +1369,22 @@
       set('markingSpeed', m.speed ?? 'fast');
       get('markingLineFields').hidden = kind === 'crosswalk' || kind === 'surface';
       get('markingAllLanes').checked = Boolean(m.all);
-      const contrast = m === draft ? m.contrast : Boolean(m.contrast);
+      const contrast = Boolean(m.contrast);
       get('markingContrast').checked = contrast;
       const fixed = ['stopLine', 'yieldLine'].includes(m.type) || kind === 'crosswalk';
       get('markingContrastStyleRow').hidden = !contrast || fixed;
-      set('markingContrastStyle', m === draft ? m.contrastStyle : (m.contrast || draft.contrastStyle));
+      set('markingContrastStyle', editing ? (m.contrast || draft.contrastStyle) : m.contrastStyle);
       get('markingRepeatFields').hidden = !item?.repeat;
-      const spacing = m === draft ? draft.spacing : m.repeat?.spacing ?? item?.repeat ?? draft.spacing;
+      const spacing = editing ? m.repeat?.spacing ?? item?.repeat ?? draft.spacing : m.spacing;
       set('markingSpacing', spacing); set('markingSpacingValue', spacing);
       get('markingRepeatLengthRow').hidden = !editing;
       if (editing) set('markingRepeatLength', Math.round(m.repeat?.length ?? 0));
       const copies = editing ? drawn.get(m.id)?.copies.length ?? C.repeats(m).length : 1;
+      get('markingRepeatHint').hidden = Boolean(defaultDraft);
       get('markingRepeatHint').textContent = editing
         ? `${copies} ${copies === 1 ? 'marking' : 'markings'}. Drag the square handle back along the lane to repeat.`
         : 'After adding, drag its square handle back along the lane to repeat it.';
+      if (defaultDraft) return;
       const status = get('markingStatus').textContent;
       if (!sheet) tell('Upload a sheet first.');
       else if (!sheet.inchesPerPixel) tell(SCALE_HINT);
@@ -1347,6 +1427,34 @@
         marking.back = Math.max(0, (found.track.length - found.d) / ppf(sheet));
       }
     }
+
+    const defaultsType = get('defaultLateralType');
+    defaultsType.replaceChildren(...Array.from(defaultTypes.values(), item => new Option(item.name,item.id)));
+    defaultsType.value = defaultType();
+    defaultsType.addEventListener('change', () => {
+      app.settings.set('lateralMarkingDefaults', { ...preferences, type: defaultsType.value });
+    });
+    get('resetLateralDefaults').addEventListener('click', () => app.settings.set('lateralMarkingDefaults', {}));
+
+    // The editor and Defaults both use these fields, with separate models.
+    const settingsPanels = ['settingsMenu','settingsDefaultsPage','settingsLateralDefaults'].map(get);
+    const defaultsObserver = new MutationObserver(() => {
+      const visible = settingsPanels.every(element => !element.hidden);
+      if (visible === Boolean(defaultDraft)) return;
+      defaultDraft = visible ? makeDraft(defaultType()) : null;
+      get(visible ? 'lateralDefaultsOptions' : 'lateralOptionsHome').append(get('lateralOptions'));
+      updatePanel();
+    });
+    for (const element of settingsPanels) defaultsObserver.observe(element, { attributes: true, attributeFilter: ['hidden'] });
+    document.addEventListener('settingschange', event => {
+      if (event.detail?.key !== 'lateralMarkingDefaults') return;
+      preferences = app.settings.get('lateralMarkingDefaults');
+      defaultsType.value = defaultType();
+      draft = makeDraft(defaultType());
+      if (defaultDraft) defaultDraft = makeDraft(defaultType());
+      if (hover?.point) hover = refreshHover(hover.point);
+      updatePanel(); refreshOverlay();
+    });
 
     new MutationObserver(() => {
       if (panel.hidden) { hover = null; press = null; crosswalkStart = null; workspace.classList.remove('markingPlacing'); }
@@ -1449,7 +1557,7 @@
       return result;
     }
     const outlines = id => drawn.get(id)?.copies.map(copy => copy.hit) ?? [];
-    app.markings = { simulatorControls, selectedItem:()=>!panel.hidden && tab==='lateral' && current()?{kind:'markings',id:selected}:null, diagnostics: () => structuredClone({selected,tab,draft,crosswalkStart}), draw, updateDrawing, crosswalkCuts, crosswalkEnds, refreshOverlay, capture, rehome, openPicker, focusAt, hitAt, anchorAt, outlines, showTab, draftType: () => draft.type, tab: () => tab };
+    app.markings = { simulatorControls, selectedItem:()=>!panel.hidden && tab==='lateral' && current()?{kind:'markings',id:selected}:null, diagnostics: () => structuredClone({selected,tab,draft,crosswalkStart}), draw, updateDrawing, crosswalkCuts, cutsForRoad, crosswalkEnds, refreshOverlay, capture, rehome, openPicker, focusAt, hitAt, anchorAt, outlines, showTab, draftType: () => draft.type, tab: () => tab };
     showTab('lateral');
     updatePanel();
     app.roadEditor.render();

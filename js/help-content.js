@@ -25,7 +25,7 @@
     T('what-is', 'What is StripeMaker?', `
 <p>StripeMaker is a tool for redesigning roads, highways, and streets. You start with a <em>sheet</em>, an aerial photo or plan of the place you want to change, and draw your design on top of it.</p>
 <p>Everything you draw is true to size: a lane drawn on a sheet is exactly as wide as that lane would be on the ground. That’s why each sheet needs a scale before you can draw on it. Photos saved as GeoTIFF files already have one; for other images, you <a href="#set-scale">set the scale</a> yourself.</p>
-<p>The toolbar at the bottom of the window holds every tool:</p>
+<p>The toolbar opens on the right by default. To move it to the top or bottom, use “Config bar position” on the General page in Settings.</p>
 <ul>
 <li><em>Sheets {icon:layers}:</em> Add, organize, and scale sheets, and manage projects.</li>
 <li><em>Elements {icon:road}:</em> Draw roads, medians, bike lanes, and sidewalks.</li>
@@ -34,7 +34,7 @@
 <li><em>Signs {icon:signpost}:</em> Call out signs and add text labels.</li>
 <li><em>Simulator {icon:directions_car}:</em> Watch traffic drive your design.</li>
 <li><em>Levels {icon:flyover}:</em> Build bridges and overpasses.</li>
-<li><em>Select {icon:arrow_selector_tool}, Download {icon:download}, and Settings {icon:settings}:</em> Edit several things at once, save your plan, and customize StripeMaker.</li>
+<li><em>Select {icon:arrow_selector_tool}, Export {icon:download}, and Settings {icon:settings}:</em> Edit several things at once, save your plan, and customize StripeMaker.</li>
 </ul>
 <p>StripeMaker saves your work in this browser automatically as you go.</p>`, ['get-started']),
 
@@ -126,10 +126,11 @@
 <li>Set Lanes and “Lane width (ft)” for the new road.</li>
 <li>Choose Road from the Add menu, then click {icon:add}.</li>
 <li>Click where the road starts, then click each place the road bends.
-<p>Each click adds a section joined to the one before it.</p></li>
+<p>Each click adds a section joined to the one before it. Shift-click places an intermediate node at the pointer and keeps drawing, even near an existing road.</p></li>
 <li>To finish, double-click or press Escape.
 <p>You can also finish by clicking another road’s lane node or edge line; your road joins it there.</p></li>
 </ol>
+<p>To finish with a direct connection to an existing road’s edge lane, hold Alt (Option on Mac) while clicking its edge line.</p>
 <p>Traffic flows from the point you clicked first toward the point you clicked last. Small arrows on the lane nodes show which way each lane goes.</p>
 <hr>
 <h2>Change a road</h2>
@@ -204,6 +205,8 @@
 </ul>
 <hr>
 <h2>Taper lanes automatically</h2>
+<p>Lane reductions are marked with dotted interchange lines. The divider of a lane addition stays blank through the taper. Settings › General lets you turn off “Align lane dashes across lanes.”</p>
+<p>Where road sections continue through a join, their lanes meet at matching widths and gradually return to their set widths. A wider shoulder tapers down to meet the narrower shoulder.</p>
 <p>Select “Auto tapers” in the Elements panel. Lanes that start or end without continuing into another road then taper on their own. This setting is saved with each sheet.</p>`, ['bike-lanes']),
 
       T('match-lines', 'Continue a road onto another sheet', `
@@ -608,7 +611,7 @@
       T('levels', 'Raise intersections and hide levels', `
 <p>Do any of the following:</p>
 <ul>
-<li><em>Raise an intersection:</em> With Levels {icon:flyover} open, click an intersection, then choose its Level.</li>
+<li><em>Raise an intersection or median:</em> With Levels {icon:flyover} open, click the intersection or median, then choose its Level. An at-grade intersection created from two elevated roads inherits their shared level.</li>
 <li><em>Work under a bridge:</em> Click Settings {icon:settings}, then choose a level from the “Hide levels above” menu. Downloads still include every level.</li>
 <li><em>Add contrast to markings on bridges:</em> In Settings {icon:settings}, select “High contrast on elevated levels.”</li>
 </ul>`, ['bridges']),
@@ -677,7 +680,8 @@
 <li><em>Lighten or darken pavement:</em> Drag the “Pavement darkness” slider.</li>
 <li><em>Make sign arrows thicker or thinner:</em> Drag the “Sign arrow thickness” slider.</li>
 <li><em>Drive on the left:</em> Select “Left-hand traffic.” Your roads stay in place; traffic reverses.</li>
-<li><em>Turn keyboard shortcuts off:</em> Choose “Undo/Redo only” or None from the Keybinds menu.</li>
+<li><em>Set marking defaults:</em> On the Defaults page, choose Lateral markings or Gore markings to set options for new markings.</li>
+<li><em>Turn keyboard shortcuts off:</em> On the Shortcuts page, choose “Undo/Redo only” or None from the Keybinds menu.</li>
 <li><em>Change a keyboard shortcut:</em> Click Shortcuts, click a shortcut, then press the new keys. Press Delete to clear it.</li>
 </ul>
 <hr>
@@ -685,7 +689,7 @@
 <p>StripeMaker matches your system’s appearance. To switch for now, click Dark mode {icon:dark_mode} in the toolbar. When your system changes to match, StripeMaker follows it again.</p>`, ['shortcuts']),
 
     T('shortcuts', 'Keyboard shortcuts', `
-<p>You can change these shortcuts in Settings {icon:settings}. Shortcuts without [[Mod]] don’t work while you’re typing in a field.</p>
+<p>You can change these shortcuts on the Shortcuts page in Settings {icon:settings}. Shortcuts without [[Mod]] don’t work while you’re typing in a field.</p>
 <table>
 <thead><tr><th scope="col">Action</th><th scope="col">Shortcut</th></tr></thead>
 <tbody>

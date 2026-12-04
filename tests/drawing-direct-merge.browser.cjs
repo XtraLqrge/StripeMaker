@@ -22,17 +22,18 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   if(!startOnEdge)await page.mouse.click(first.x,first.y);
   const target=startOnEdge?first:last;
   await page.mouse.move(target.x,target.y);
+  const directKey=startOnEdge?'Shift':'Alt';
   if(direct){
-   await page.keyboard.down('Shift');
+   await page.keyboard.down(directKey);
    await page.waitForFunction(()=>document.getElementById('elementsHint')?.textContent.includes('Direct lane connection')||[...document.querySelectorAll('.elementsHint')].some(e=>e.textContent.includes('Direct lane connection')));
   }
   if(direct){
-   await page.keyboard.up('Shift');
-   assert(await page.locator('#elementsEditor').textContent().then(t=>t.includes('Hold Shift to connect directly')));
-   await page.keyboard.down('Shift');
+   await page.keyboard.up(directKey);
+   assert(await page.locator('#elementsEditor').textContent().then(t=>t.includes(`Hold ${startOnEdge?'Shift':'Alt/Option'} to connect directly`)));
+   await page.keyboard.down(directKey);
   }
   await page.mouse.click(target.x,target.y);
-  if(direct)await page.keyboard.up('Shift');
+  if(direct)await page.keyboard.up(directKey);
   if(startOnEdge)await page.mouse.click(last.x,last.y);
   await page.keyboard.press('Escape');
   const state=await page.evaluate(()=>{
@@ -57,5 +58,5 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   await page.click('#undoButton');assert.equal(await page.evaluate(()=>StripeMaker.sheets.selected.roads.length),1);
   await page.click('#redoButton');assert.equal(await page.evaluate(()=>StripeMaker.sheets.selected.roads.length),3);
  }
- assert.deepEqual(errors,[]);console.log('PASS: left/right-hand branches and merges follow click order on either edge; Shift feeds directly with correctly directed simulator links; ordinary joins stay beside; undo/redo.');
+ assert.deepEqual(errors,[]);console.log('PASS: left/right-hand branches and merges follow click order on either edge; the direct connection shortcuts preserve simulator links; ordinary joins stay beside; undo/redo.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

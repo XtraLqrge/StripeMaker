@@ -58,7 +58,7 @@ const selectChoice=require('./select-choice.cjs');
 
   await page.waitForTimeout(800);await page.reload();await page.waitForFunction(()=>StripeMaker.sheets.selected?.intersections?.[0]?.medians?.length===2);
   assert.equal((await state()).medians[0].type,'painted');
-  await page.getByRole('button',{name:'Download',exact:true}).click();
+  await page.getByRole('button',{name:'Export',exact:true}).click();
   await page.locator('[data-format="pdf"]').click();
   const downloading=page.waitForEvent('download');await page.locator('#downloadSheet').click();
   await (await downloading).saveAs('/tmp/intersection-free-medians.pdf');

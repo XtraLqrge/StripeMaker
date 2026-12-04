@@ -237,7 +237,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     assert.equal(await page.locator(".intersectionOverlay .intersectionMovement").count(), 0);
     assert.equal(await page.locator(".roadLayer .intersectionMovement").count(), 0);
     // Both export pipelines must include only pavement/surfaces, not screen guides.
-    await page.getByRole("button", { name: "Download", exact: true }).click();
+    await page.getByRole("button", { name: "Export", exact: true }).click();
     await page.locator('[data-format="pdf"]').click();
     let downloading = page.waitForEvent("download");
     await page.locator("#downloadSheet").click();

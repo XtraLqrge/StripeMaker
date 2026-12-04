@@ -4,26 +4,26 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="StripeMaker pavement marking editor." />
-  <title>StripeMaker</title>
+  <title>StripeMaker | SignMaker</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext x='50' y='86' font-size='86' text-anchor='middle'%3E%F0%9F%9B%A3%EF%B8%8F%3C/text%3E%3C/svg%3E" />
   <script src="js/vendor/geotiff.js"></script>
   <script src="js/select-picker.js"></script>
   <script src="js/picker-favorites.js"></script>
   <script src="js/history.js?v=projects-1"></script>
-  <script src="js/settings.js?v=pavement-darkness-1"></script>
+  <script src="js/settings.js?v=bridge-levels-1"></script>
   <script src="js/shortcuts.js?v=recenter-1"></script>
   <script src="js/projects.js"></script>
-  <script src="js/sheets.js?v=recenter-1"></script>
-  <script src="js/road-widths.js?v=centerline-transition-1"></script>
+  <script src="js/sheets.js?v=element-defaults-1"></script>
+  <script src="js/road-widths.js?v=width-tapers-1"></script>
   <script src="js/marking-trim.js"></script>
   <script src="js/line-styles.js"></script>
   <script src="js/item-transform.js"></script>
-  <script src="js/longitudinal.js?v=default-lines-1"></script>
+  <script src="js/longitudinal.js?v=bridge-finishes-2"></script>
   <script src="js/curve-links.js"></script>
   <script src="js/circular-arc.js?v=curved-host-arc-joins-1"></script>
   <script src="js/clothoid.js"></script>
-  <script src="js/elements.js?v=sidewalks-3"></script>
-  <script src="js/levels.js"></script>
+  <script src="js/elements.js?v=bridge-finishes-2"></script>
+  <script src="js/levels.js?v=bridge-finishes-2"></script>
   <script src="js/simulator-lane-changes.js"></script>
   <script src="js/simulator-routing.js"></script>
   <script src="js/simulator-signals.js?v=road-signals-1"></script>
@@ -44,7 +44,7 @@
   <script src="js/signal-editor.js?v=road-signals-1"></script>
   <script src="js/intersection-geometry.js?v=median-padding-1"></script>
   <script src="js/roundabout-geometry.js?v=mouth-island-1"></script>
-  <script src="js/intersections.js?v=sidewalks-3"></script>
+  <script src="js/intersections.js?v=bridge-finishes-2"></script>
   <script src="js/sign-designs.js?v=state-guide-2"></script>
   <script src="js/sign-layout.js?v=assembly-cells-1"></script>
   <script src="fonts/osifont-outlines.js"></script>
@@ -58,20 +58,20 @@
   <script src="assets/markings/ohio.js?v=fishhook-3"></script>
   <script src="assets/markings/caltrans.js?v=fishhook-4"></script>
   <script src="js/marking-catalog.js?v=fishhook-4"></script>
-  <script src="js/markings.js?v=sidewalks-1"></script>
+  <script src="js/markings.js?v=bridge-finishes-2"></script>
   <script src="js/surfaces.js"></script>
   <script src="js/download.js?v=gore-road-clips-1"></script>
-  <script src="js/project-json.js?v=sidewalks-1"></script>
+  <script src="js/project-json.js?v=bridge-levels-1"></script>
   <script src="js/selection.js?v=default-lines-1"></script>
-  <script src="js/main.js"></script>
+  <script src="js/main.js?v=toolbar-1"></script>
   <script src="js/action-instructions.js"></script>
   <script src="js/help.js"></script>
-  <link href="css/page.css" rel="stylesheet" />
-  <link href="css/form.css" rel="stylesheet" />
-  <link href="css/menus.css?v=sidewalks-stacking-1" rel="stylesheet" />
+  <link href="css/page.css?v=inter-1" rel="stylesheet" />
+  <link href="css/form.css?v=toolbar-1" rel="stylesheet" />
+  <link href="css/menus.css?v=shoulder-preview-1" rel="stylesheet" />
   <link href="css/signs.css" rel="stylesheet" />
-  <link href="css/signals.css" rel="stylesheet" />
-  <link href="css/markings.css" rel="stylesheet" />
+  <link href="css/signals.css?v=inter-1" rel="stylesheet" />
+  <link href="css/markings.css?v=inter-1" rel="stylesheet" />
   <link href="css/select-picker.css" rel="stylesheet" />
   <link href="css/picker-favorites.css" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet" />
@@ -358,82 +358,86 @@
           <div class="headActions"><button type="button" id="chooseMarking">Choose Marking</button><button type="button" id="deleteMarking" disabled>Delete</button></div>
           <div id="markingCurrent"><img id="markingPreview" alt="" /><p id="markingName"></p></div>
           <p id="markingStatus" class="elementsHint" role="status"></p>
-          <div id="customImageFields" hidden>
-            <div class="headActions"><button id="uploadCustomMarking" type="button">Upload Image</button></div>
-            <p id="customImageName" class="fieldHint"></p>
-            <div class="fieldRow"><label for="customImageWidth">Width (ft)</label><input id="customImageWidth" type="number" min="0.1" max="1000" step="0.1" value="8" /></div>
-            <div class="fieldRow"><label for="customImageLength">Length (ft)</label><input id="customImageLength" type="number" min="0.1" max="1000" step="0.1" value="8" /></div>
-            <div class="fieldRow"><label for="customImageOffset">Sideways offset (ft)</label><input id="customImageOffset" type="number" min="-1000" max="1000" step="0.1" value="0" /></div>
-          </div>
-          <input id="customMarkingFile" type="file" accept="image/*,.svg" aria-label="Upload custom marking image" hidden />
-          <div id="markingWordFields" hidden>
-            <div class="fieldRow"><label for="markingText">Message</label><textarea id="markingText" rows="3" spellcheck="false" autocapitalize="characters" placeholder="Type a message" aria-describedby="markingTextHint"></textarea></div>
-            <p id="markingTextHint" class="fieldHint">Enter starts a new line. The first line is nearest the driver.</p>
-            <div class="fieldRow">
-              <label for="markingGap">Line spacing (ft)</label>
-              <div class="dimensionInputs">
-                <input id="markingGap" type="range" min="32" max="80" step="1" value="32" />
-                <input id="markingGapValue" type="number" min="32" max="80" step="1" value="32" aria-label="Line spacing in feet" />
+          <div id="lateralOptionsHome">
+            <div id="lateralOptions">
+              <div id="customImageFields" hidden>
+                <div class="headActions"><button id="uploadCustomMarking" type="button">Upload Image</button></div>
+                <p id="customImageName" class="fieldHint"></p>
+                <div class="fieldRow"><label for="customImageWidth">Width (ft)</label><input id="customImageWidth" type="number" min="0.1" max="1000" step="0.1" value="8" /></div>
+                <div class="fieldRow"><label for="customImageLength">Length (ft)</label><input id="customImageLength" type="number" min="0.1" max="1000" step="0.1" value="8" /></div>
+                <div class="fieldRow"><label for="customImageOffset">Sideways offset (ft)</label><input id="customImageOffset" type="number" min="-1000" max="1000" step="0.1" value="0" /></div>
+              </div>
+              <input id="customMarkingFile" type="file" accept="image/*,.svg" aria-label="Upload custom marking image" hidden />
+              <div id="markingWordFields" hidden>
+                <div class="fieldRow"><label for="markingText">Message</label><textarea id="markingText" rows="3" spellcheck="false" autocapitalize="characters" placeholder="Type a message" aria-describedby="markingTextHint"></textarea></div>
+                <p id="markingTextHint" class="fieldHint">Enter starts a new line. The first line is nearest the driver.</p>
+                <div class="fieldRow">
+                  <label for="markingGap">Line spacing (ft)</label>
+                  <div class="dimensionInputs">
+                    <input id="markingGap" type="range" min="32" max="80" step="1" value="32" />
+                    <input id="markingGapValue" type="number" min="32" max="80" step="1" value="32" aria-label="Line spacing in feet" />
+                  </div>
+                </div>
+              </div>
+              <div id="markingShieldFields" hidden>
+                <div id="markingRouteRow" class="fieldRow"><label for="markingRoute">Route number</label><input id="markingRoute" type="text" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" required /></div>
+                <div class="fieldRow"><label for="markingSize">Size</label><select id="markingSize"><option value="limited">Large</option><option value="arterial">Small</option></select></div>
+              </div>
+              <div id="markingSpeedFields" class="fieldRow" hidden><label for="markingSpeed">Speed limit</label><select id="markingSpeed"><option value="fast">45 mph or greater</option><option value="slow">Less than 45 mph</option></select></div>
+              <div id="markingCrosswalkColorRow" class="fieldRow" hidden><label for="markingCrosswalkColor">Color</label><select id="markingCrosswalkColor"><option value="white">White</option><option value="yellow">Yellow</option></select></div>
+              <div id="markingEnhancedRow" class="fieldRow" hidden><label for="markingEnhanced">Enhanced crosswalk</label><input id="markingEnhanced" type="checkbox" /></div>
+              <div id="markingTransverseRow" class="fieldRow" hidden><label for="markingTransverse">Transverse lines</label><input id="markingTransverse" type="checkbox" checked /></div>
+              <div id="markingBarStyleRow" class="fieldRow" hidden><label for="markingBarStyle">Bars</label><select id="markingBarStyle"><option value="single">Single bars</option><option value="pair">Bar pairs</option></select></div>
+              <div id="markingEvenBarsRow" class="fieldRow" hidden><label for="markingEvenBars">Evenly spaced bars</label><input id="markingEvenBars" type="checkbox" /></div>
+              <div id="markingBarSpacingRow" class="fieldRow" hidden><label for="markingBarSpacing">Center spacing (ft)</label><div class="dimensionInputs"><input id="markingBarSpacing" type="range" min="0.5" max="30" step="0.5" value="6" /><input id="markingBarSpacingValue" type="number" min="0.5" max="30" step="0.5" value="6" aria-label="Bar or pair center spacing in feet" /></div></div>
+              <div id="markingForceBarsRow" class="fieldRow" hidden><label for="markingForceBars">Force bars</label><input id="markingForceBars" type="checkbox" /></div>
+              <div id="markingBarAngleRow" class="fieldRow" hidden><label for="markingBarAngle">Angle (°)</label><div class="dimensionInputs"><input id="markingBarAngle" type="range" min="-90" max="90" step="1" value="0" title="0° is perpendicular to the crossing" /><input id="markingBarAngleValue" type="number" min="-90" max="90" step="1" value="0" aria-label="Crosswalk bar angle in degrees" title="0° is perpendicular to the crossing" /></div></div>
+              <div id="markingAestheticToggleRow" class="fieldRow" hidden><label for="markingAesthetic">Aesthetic treatment</label><input id="markingAesthetic" type="checkbox" /></div>
+              <div id="markingVariantFields" class="fieldRow" hidden><label for="markingVariant">Treatment</label><select id="markingVariant"></select></div>
+              <div id="markingBlockMessageFields" class="fieldRow" hidden><label for="markingBlockMessage">Message</label><select id="markingBlockMessage"><option value="doNotBlock">DO NOT BLOCK</option><option value="keepClear">KEEP CLEAR</option></select></div>
+              <div id="markingExtentFields" class="fieldRow" hidden><label for="markingExtent">Marked length (ft)</label><div class="dimensionInputs"><input id="markingExtent" type="range" min="10" max="500" step="1" value="40" /><input id="markingExtentValue" type="number" min="10" max="500" step="1" value="40" aria-label="Marked length in feet" /></div></div>
+              <div id="markingTickCountFields" class="fieldRow" hidden><label for="markingTickCount">Pairs of ticks</label><input id="markingTickCount" type="number" min="2" max="100" step="1" value="12" /></div>
+              <div id="markingTableFields" class="fieldRow" hidden><label for="markingTableWidth">Table center length (ft)</label><div class="dimensionInputs"><input id="markingTableWidth" type="range" min="6" max="30" step="0.5" value="10" /><input id="markingTableWidthValue" type="number" min="6" max="30" step="0.5" value="10" aria-label="Table center length in feet" /></div></div>
+              <div id="markingAestheticFields" class="fieldRow" hidden><label for="markingAestheticTone">Surface color</label><select id="markingAestheticTone"><option value="brick">Brick red</option><option value="rust">Rust</option><option value="brown">Brown</option><option value="burgundy">Burgundy</option><option value="clay">Clay</option><option value="tan">Tan</option><option value="custom">Custom…</option></select></div>
+              <div id="markingAestheticColorRow" class="fieldRow" hidden><label for="markingAestheticColor">Custom color</label><input id="markingAestheticColor" type="color" value="#873f32" /></div>
+              <div id="markingAestheticImageFields" hidden>
+                <div class="headActions"><button id="uploadCrosswalkImage" type="button">Upload Image</button><button id="removeCrosswalkImage" type="button">Remove Image</button></div>
+                <input id="crosswalkImageFile" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload crosswalk treatment image" hidden />
+                <p id="crosswalkImageName" class="elementsHint"></p>
+                <div class="fieldRow"><label for="crosswalkImageFit">Image fit</label><select id="crosswalkImageFit"><option value="cover">Cover from center (crop overflow)</option><option value="stretch">Stretch to fill</option></select></div>
+              </div>
+              <p id="markingTreatmentHint" class="fieldHint"></p>
+              <div id="markingCrosswalkFields" hidden>
+                <div class="fieldRow">
+                  <label for="markingCrosswalkWidth">Width (ft)</label>
+                  <div class="dimensionInputs">
+                    <input id="markingCrosswalkWidth" type="range" min="6" max="30" step="0.5" value="10" />
+                    <input id="markingCrosswalkWidthValue" type="number" min="6" max="30" step="0.5" value="10" aria-label="Crosswalk width in feet" />
+                  </div>
+                </div>
+              </div>
+              <div id="markingDotRow" class="fieldRow" hidden><label for="markingDot">Roundabout dot</label><input id="markingDot" type="checkbox" /></div>
+              <div id="markingFishhookRow" class="fieldRow" hidden><label for="markingFishhook">Fish-hook arrow</label><input id="markingFishhook" type="checkbox" /></div>
+              <div id="markingLineFields" hidden>
+                <div class="fieldRow"><label for="markingAllLanes">Extend across all lanes</label><input id="markingAllLanes" type="checkbox" aria-describedby="markingAllLanesHint" /></div>
+                <p id="markingAllLanesHint" class="fieldHint">Or hold Shift while placing. Skips bike lanes.</p>
+              </div>
+              <div class="fieldRow"><label for="markingContrast">High contrast</label><input id="markingContrast" type="checkbox" /></div>
+              <div id="markingContrastStyleRow" class="fieldRow" hidden><label for="markingContrastStyle">Contrast style</label><select id="markingContrastStyle"><option value="border">Border</option><option value="block">Block</option></select></div>
+              <div id="markingRepeatFields" hidden>
+                <hr />
+                <h3>Repeat</h3>
+                <div class="fieldRow">
+                  <label for="markingSpacing">Spacing (ft)</label>
+                  <div class="dimensionInputs">
+                    <input id="markingSpacing" type="range" min="10" max="500" step="5" value="100" />
+                    <input id="markingSpacingValue" type="number" min="10" max="500" step="5" value="100" aria-label="Repeat spacing in feet" />
+                  </div>
+                </div>
+                <div id="markingRepeatLengthRow" class="fieldRow"><label for="markingRepeatLength">Range (ft)</label><input id="markingRepeatLength" type="number" min="0" step="5" value="0" /></div>
+                <p id="markingRepeatHint" class="fieldHint"></p>
               </div>
             </div>
-          </div>
-          <div id="markingShieldFields" hidden>
-            <div id="markingRouteRow" class="fieldRow"><label for="markingRoute">Route number</label><input id="markingRoute" type="text" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" required /></div>
-            <div class="fieldRow"><label for="markingSize">Size</label><select id="markingSize"><option value="limited">Large</option><option value="arterial">Small</option></select></div>
-          </div>
-          <div id="markingSpeedFields" class="fieldRow" hidden><label for="markingSpeed">Speed limit</label><select id="markingSpeed"><option value="fast">45 mph or greater</option><option value="slow">Less than 45 mph</option></select></div>
-          <div id="markingCrosswalkColorRow" class="fieldRow" hidden><label for="markingCrosswalkColor">Color</label><select id="markingCrosswalkColor"><option value="white">White</option><option value="yellow">Yellow</option></select></div>
-          <div id="markingEnhancedRow" class="fieldRow" hidden><label for="markingEnhanced">Enhanced crosswalk</label><input id="markingEnhanced" type="checkbox" /></div>
-          <div id="markingTransverseRow" class="fieldRow" hidden><label for="markingTransverse">Transverse lines</label><input id="markingTransverse" type="checkbox" checked /></div>
-          <div id="markingBarStyleRow" class="fieldRow" hidden><label for="markingBarStyle">Bars</label><select id="markingBarStyle"><option value="single">Single bars</option><option value="pair">Bar pairs</option></select></div>
-          <div id="markingEvenBarsRow" class="fieldRow" hidden><label for="markingEvenBars">Evenly spaced bars</label><input id="markingEvenBars" type="checkbox" /></div>
-          <div id="markingBarSpacingRow" class="fieldRow" hidden><label for="markingBarSpacing">Center spacing (ft)</label><div class="dimensionInputs"><input id="markingBarSpacing" type="range" min="0.5" max="30" step="0.5" value="6" /><input id="markingBarSpacingValue" type="number" min="0.5" max="30" step="0.5" value="6" aria-label="Bar or pair center spacing in feet" /></div></div>
-          <div id="markingForceBarsRow" class="fieldRow" hidden><label for="markingForceBars">Force bars</label><input id="markingForceBars" type="checkbox" /></div>
-          <div id="markingBarAngleRow" class="fieldRow" hidden><label for="markingBarAngle">Angle (°)</label><div class="dimensionInputs"><input id="markingBarAngle" type="range" min="-90" max="90" step="1" value="0" title="0° is perpendicular to the crossing" /><input id="markingBarAngleValue" type="number" min="-90" max="90" step="1" value="0" aria-label="Crosswalk bar angle in degrees" title="0° is perpendicular to the crossing" /></div></div>
-          <div id="markingAestheticToggleRow" class="fieldRow" hidden><label for="markingAesthetic">Aesthetic treatment</label><input id="markingAesthetic" type="checkbox" /></div>
-          <div id="markingVariantFields" class="fieldRow" hidden><label for="markingVariant">Treatment</label><select id="markingVariant"></select></div>
-          <div id="markingBlockMessageFields" class="fieldRow" hidden><label for="markingBlockMessage">Message</label><select id="markingBlockMessage"><option value="doNotBlock">DO NOT BLOCK</option><option value="keepClear">KEEP CLEAR</option></select></div>
-          <div id="markingExtentFields" class="fieldRow" hidden><label for="markingExtent">Marked length (ft)</label><div class="dimensionInputs"><input id="markingExtent" type="range" min="10" max="500" step="1" value="40" /><input id="markingExtentValue" type="number" min="10" max="500" step="1" value="40" aria-label="Marked length in feet" /></div></div>
-          <div id="markingTickCountFields" class="fieldRow" hidden><label for="markingTickCount">Pairs of ticks</label><input id="markingTickCount" type="number" min="2" max="100" step="1" value="12" /></div>
-          <div id="markingTableFields" class="fieldRow" hidden><label for="markingTableWidth">Table center length (ft)</label><div class="dimensionInputs"><input id="markingTableWidth" type="range" min="6" max="30" step="0.5" value="10" /><input id="markingTableWidthValue" type="number" min="6" max="30" step="0.5" value="10" aria-label="Table center length in feet" /></div></div>
-          <div id="markingAestheticFields" class="fieldRow" hidden><label for="markingAestheticTone">Surface color</label><select id="markingAestheticTone"><option value="brick">Brick red</option><option value="rust">Rust</option><option value="brown">Brown</option><option value="burgundy">Burgundy</option><option value="clay">Clay</option><option value="tan">Tan</option><option value="custom">Custom…</option></select></div>
-          <div id="markingAestheticColorRow" class="fieldRow" hidden><label for="markingAestheticColor">Custom color</label><input id="markingAestheticColor" type="color" value="#873f32" /></div>
-          <div id="markingAestheticImageFields" hidden>
-            <div class="headActions"><button id="uploadCrosswalkImage" type="button">Upload Image</button><button id="removeCrosswalkImage" type="button">Remove Image</button></div>
-            <input id="crosswalkImageFile" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload crosswalk treatment image" hidden />
-            <p id="crosswalkImageName" class="elementsHint"></p>
-            <div class="fieldRow"><label for="crosswalkImageFit">Image fit</label><select id="crosswalkImageFit"><option value="cover">Cover from center (crop overflow)</option><option value="stretch">Stretch to fill</option></select></div>
-          </div>
-          <p id="markingTreatmentHint" class="fieldHint"></p>
-          <div id="markingCrosswalkFields" hidden>
-            <div class="fieldRow">
-              <label for="markingCrosswalkWidth">Width (ft)</label>
-              <div class="dimensionInputs">
-                <input id="markingCrosswalkWidth" type="range" min="6" max="30" step="0.5" value="10" />
-                <input id="markingCrosswalkWidthValue" type="number" min="6" max="30" step="0.5" value="10" aria-label="Crosswalk width in feet" />
-              </div>
-            </div>
-          </div>
-          <div id="markingDotRow" class="fieldRow" hidden><label for="markingDot">Roundabout dot</label><input id="markingDot" type="checkbox" /></div>
-          <div id="markingFishhookRow" class="fieldRow" hidden><label for="markingFishhook">Fish-hook arrow</label><input id="markingFishhook" type="checkbox" /></div>
-          <div id="markingLineFields" hidden>
-            <div class="fieldRow"><label for="markingAllLanes">Extend across all lanes</label><input id="markingAllLanes" type="checkbox" aria-describedby="markingAllLanesHint" /></div>
-            <p id="markingAllLanesHint" class="fieldHint">Or hold Shift while placing. Skips bike lanes.</p>
-          </div>
-          <div class="fieldRow"><label for="markingContrast">High contrast</label><input id="markingContrast" type="checkbox" /></div>
-          <div id="markingContrastStyleRow" class="fieldRow" hidden><label for="markingContrastStyle">Contrast style</label><select id="markingContrastStyle"><option value="border">Border</option><option value="block">Block</option></select></div>
-          <div id="markingRepeatFields" hidden>
-            <hr />
-            <h3>Repeat</h3>
-            <div class="fieldRow">
-              <label for="markingSpacing">Spacing (ft)</label>
-              <div class="dimensionInputs">
-                <input id="markingSpacing" type="range" min="10" max="500" step="5" value="100" />
-                <input id="markingSpacingValue" type="number" min="10" max="500" step="5" value="100" aria-label="Repeat spacing in feet" />
-              </div>
-            </div>
-            <div id="markingRepeatLengthRow" class="fieldRow"><label for="markingRepeatLength">Range (ft)</label><input id="markingRepeatLength" type="number" min="0" step="5" value="0" /></div>
-            <p id="markingRepeatHint" class="fieldHint"></p>
           </div>
           <p class="signInstructions">Hover over a lane to preview, then click to add. Hold Shift for all lanes in that direction. Drag a marking to move it.</p>
         </div>
@@ -684,52 +688,77 @@
       <h2 id="settingsTitle">Settings</h2>
       <span class="headPopoverHint">All sheets</span>
     </div>
-    <label for="scrollWheelMode" class="downloadLabel">Scroll wheel</label>
-    <select id="scrollWheelMode" aria-describedby="scrollWheelModeHint">
-      <option value="auto">Automatic</option><option value="zoom">Zoom</option><option value="pan">Pan</option>
-    </select>
-    <p id="scrollWheelModeHint" class="headPopoverHint">Choose Zoom for a mouse wheel or Pan for trackpad scrolling. Pinch and Ctrl+scroll always zoom.</p>
-    <label for="drawingOpacity" class="downloadLabel">Drawing opacity (%)</label>
-    <div class="dimensionInputs">
-      <input id="drawingOpacity" type="range" min="0" max="100" step="1" value="100" aria-describedby="drawingOpacityHint" />
-      <input id="drawingOpacityValue" type="number" min="0" max="100" step="1" value="100" aria-label="Drawing opacity in percent" aria-describedby="drawingOpacityHint" />
+    <div class="settingsTabs" role="tablist" aria-label="Settings pages">
+      <button id="settingsGeneralTab" type="button" role="tab" aria-controls="settingsGeneralPage" aria-selected="true">General</button>
+      <button id="settingsDefaultsTab" type="button" role="tab" aria-controls="settingsDefaultsPage" aria-selected="false" tabindex="-1">Defaults</button>
+      <button id="settingsShortcutsTab" type="button" role="tab" aria-controls="settingsShortcutsPage" aria-selected="false" tabindex="-1">Shortcuts</button>
     </div>
-    <p id="drawingOpacityHint" class="headPopoverHint">Lower to see the sheet beneath the drawing.</p>
-    <label for="pavementDarkness" class="downloadLabel">Pavement darkness (%)</label>
-    <div class="dimensionInputs">
-      <input id="pavementDarkness" type="range" min="0" max="100" step="1" value="77" aria-describedby="pavementDarknessHint" />
-      <input id="pavementDarknessValue" type="number" min="0" max="100" step="1" value="77" aria-label="Pavement darkness in percent" aria-describedby="pavementDarknessHint" />
+    <div id="settingsGeneralPage" role="tabpanel" aria-labelledby="settingsGeneralTab">
+      <label for="configBarPosition" class="downloadLabel">Config bar position</label>
+      <select id="configBarPosition"><option value="right">Right</option><option value="bottom">Bottom</option><option value="top">Top</option></select>
+      <label for="scrollWheelMode" class="downloadLabel">Scroll wheel</label>
+      <select id="scrollWheelMode" aria-describedby="scrollWheelModeHint">
+        <option value="auto">Automatic</option><option value="zoom">Zoom</option><option value="pan">Pan</option>
+      </select>
+      <p id="scrollWheelModeHint" class="headPopoverHint">Choose Zoom for a mouse wheel or Pan for trackpad scrolling. Pinch and Ctrl+scroll always zoom.</p>
+      <label for="drawingOpacity" class="downloadLabel">Drawing opacity (%)</label>
+      <div class="dimensionInputs">
+        <input id="drawingOpacity" type="range" min="0" max="100" step="1" value="100" aria-describedby="drawingOpacityHint" />
+        <input id="drawingOpacityValue" type="number" min="0" max="100" step="1" value="100" aria-label="Drawing opacity in percent" aria-describedby="drawingOpacityHint" />
+      </div>
+      <p id="drawingOpacityHint" class="headPopoverHint">Lower to see the sheet beneath the drawing.</p>
+      <label for="pavementDarkness" class="downloadLabel">Pavement darkness (%)</label>
+      <div class="dimensionInputs">
+        <input id="pavementDarkness" type="range" min="0" max="100" step="1" value="77" aria-describedby="pavementDarknessHint" />
+        <input id="pavementDarknessValue" type="number" min="0" max="100" step="1" value="77" aria-label="Pavement darkness in percent" aria-describedby="pavementDarknessHint" />
+      </div>
+      <p id="pavementDarknessHint" class="headPopoverHint">Light to dark pavement. Applies to all sheets and downloads.</p>
+      <label for="signArrowWeight" class="downloadLabel">Sign arrow thickness (%)</label>
+      <div class="dimensionInputs">
+        <input id="signArrowWeight" type="range" min="1" max="400" step="1" value="100" />
+        <input id="signArrowWeightValue" type="number" min="1" max="400" step="1" value="100" aria-label="Sign arrow thickness in percent" />
+      </div>
+      <label for="hideLevelsAbove" class="downloadLabel">Hide levels above</label>
+      <select id="hideLevelsAbove" aria-describedby="hideLevelsAboveHint">
+        <option value="0">Show all levels</option>
+        <option value="1">Level 1</option><option value="2">Level 2</option><option value="3">Level 3</option>
+        <option value="4">Level 4</option><option value="5">Level 5</option><option value="6">Level 6</option>
+        <option value="7">Level 7</option><option value="8">Level 8</option><option value="9">Level 9</option>
+      </select>
+      <p id="hideLevelsAboveHint" class="fieldHint">Bridges above this level aren't drawn, so you can work on the roads under them. Downloads show every level.</p>
+      <div class="fieldRow"><label for="leftHandTraffic">Left-hand traffic</label><input id="leftHandTraffic" type="checkbox" aria-describedby="leftHandTrafficHint" /></div>
+      <p id="leftHandTrafficHint" class="fieldHint">Reverse traffic on every sheet, including existing roads and roundabouts. Road geometry stays in place.</p>
+      <div class="fieldRow"><label for="autoContrast">High contrast on elevated levels</label><input id="autoContrast" type="checkbox" checked aria-describedby="autoContrastHint" /></div>
+      <p id="autoContrastHint" class="fieldHint">Markings on bridges and raised intersections (concrete) get black contrast automatically.</p>
+      <div class="fieldRow"><label for="alignLaneDashes">Align lane dashes across lanes</label><input id="alignLaneDashes" type="checkbox" checked /></div>
     </div>
-    <p id="pavementDarknessHint" class="headPopoverHint">Light to dark pavement. Applies to all sheets and downloads.</p>
-    <label for="signArrowWeight" class="downloadLabel">Sign arrow thickness (%)</label>
-    <div class="dimensionInputs">
-      <input id="signArrowWeight" type="range" min="1" max="400" step="1" value="100" />
-      <input id="signArrowWeightValue" type="number" min="1" max="400" step="1" value="100" aria-label="Sign arrow thickness in percent" />
+    <div id="settingsDefaultsPage" role="tabpanel" aria-labelledby="settingsDefaultsTab" hidden>
+      <label for="settingsDefaultGroup" class="downloadLabel">Marking defaults</label>
+      <select id="settingsDefaultGroup"><option value="lateral">Lateral markings</option><option value="gore">Gore markings</option></select>
+      <div id="settingsLateralDefaults">
+        <label for="defaultLateralType" class="downloadLabel">Default lateral marking</label>
+        <select id="defaultLateralType"></select>
+        <div id="lateralDefaultsOptions"></div>
+        <div class="headActions"><button type="button" id="resetLateralDefaults">Reset Lateral Defaults</button></div>
+      </div>
+      <div id="settingsGoreDefaults" hidden>
+        <div class="fieldRow"><label for="defaultGoreSpacing">Stripe spacing (ft)</label><input id="defaultGoreSpacing" type="number" min="10" max="40" step="5" /></div>
+        <div class="fieldRow"><label for="defaultGorePattern">White stripes</label><select id="defaultGorePattern"><option value="chevron">Chevrons</option><option value="diagonal">One direction (diagonals)</option></select></div>
+        <div class="fieldRow"><label for="defaultGoreLean">Stripe direction</label><select id="defaultGoreLean"><option value="right">╱ Lean right</option><option value="left">╲ Lean left</option></select></div>
+        <div class="headActions"><button type="button" id="resetGoreDefaults">Reset Gore Defaults</button></div>
+      </div>
     </div>
-    <label for="hideLevelsAbove" class="downloadLabel">Hide levels above</label>
-    <select id="hideLevelsAbove" aria-describedby="hideLevelsAboveHint">
-      <option value="0">Show all levels</option>
-      <option value="1">Level 1</option><option value="2">Level 2</option><option value="3">Level 3</option>
-      <option value="4">Level 4</option><option value="5">Level 5</option><option value="6">Level 6</option>
-      <option value="7">Level 7</option><option value="8">Level 8</option><option value="9">Level 9</option>
-    </select>
-    <p id="hideLevelsAboveHint" class="fieldHint">Bridges above this level aren't drawn, so you can work on the roads under them. Downloads show every level.</p>
-    <div class="fieldRow"><label for="leftHandTraffic">Left-hand traffic</label><input id="leftHandTraffic" type="checkbox" aria-describedby="leftHandTrafficHint" /></div>
-    <p id="leftHandTrafficHint" class="fieldHint">Reverse traffic on every sheet, including existing roads and roundabouts. Road geometry stays in place.</p>
-    <div class="fieldRow"><label for="autoContrast">High contrast on elevated levels</label><input id="autoContrast" type="checkbox" checked aria-describedby="autoContrastHint" /></div>
-    <p id="autoContrastHint" class="fieldHint">Markings on bridges and raised intersections (concrete) get black contrast automatically.</p>
-    <label for="keybindMode" class="downloadLabel">Keybinds</label>
-    <select id="keybindMode">
-      <option value="all">All keybinds</option>
-      <option value="undo-redo">Undo/Redo only</option>
-      <option value="none">None</option>
-    </select>
-    <details class="shortcutSettings">
-      <summary>Shortcuts</summary>
+    <div id="settingsShortcutsPage" role="tabpanel" aria-labelledby="settingsShortcutsTab" hidden>
+      <label for="keybindMode" class="downloadLabel">Keybinds</label>
+      <select id="keybindMode">
+        <option value="all">All keybinds</option>
+        <option value="undo-redo">Undo/Redo only</option>
+        <option value="none">None</option>
+      </select>
       <p class="fieldHint">Click a field and press the new keys. Backspace clears it.</p>
       <div id="shortcutList" class="shortcutList"></div>
       <div class="headActions"><button type="button" id="resetShortcuts">Reset to Defaults</button></div>
-    </details>
+    </div>
   </section>
 
   <section id="sheetsMenu" class="headsMenu" aria-labelledby="sheetsTitle" hidden>
@@ -775,7 +804,7 @@
     <p id="intersectionStatus" role="status">Set a sheet's scale to add an intersection.</p>
   </section>
 
-  <nav id="configBar" aria-label="StripeMaker tools">
+  <nav id="configBar" data-position="right" aria-label="StripeMaker tools">
     <button type="button" class="configOption" data-editor="sheetsMenu"
       aria-label="Sheets" aria-controls="sheetsMenu" aria-expanded="false" title="Sheets">
       <span class="material-symbols-outlined" aria-hidden="true">layers</span>
@@ -813,25 +842,32 @@
       <span class="material-symbols-outlined" aria-hidden="true">flyover</span>
       <span class="configLabel">Levels</span>
     </button>
-    <button type="button" id="select" class="configOption" data-editor="selectEditor"
-      aria-label="Select" aria-controls="selectEditor" aria-expanded="false" title="Select">
-      <span class="material-symbols-outlined" aria-hidden="true">arrow_selector_tool</span>
-    </button>
-    <button type="button" id="download" class="configOption" data-editor="downloadMenu"
-      aria-label="Download" aria-controls="downloadMenu" aria-expanded="false" title="Download">
-      <span class="material-symbols-outlined" aria-hidden="true">download</span>
-      <span class="material-symbols-outlined dropdownIcon" aria-hidden="true">expand_more</span>
-    </button>
-    <button type="button" id="settings" class="configOption" data-editor="settingsMenu"
+    <button type="button" id="settings" class="configOption configUtility" data-editor="settingsMenu"
       aria-label="Settings" aria-controls="settingsMenu" aria-expanded="false" title="Settings">
       <span class="material-symbols-outlined" aria-hidden="true">settings</span>
+      <span class="configLabel">Settings</span>
       <span class="material-symbols-outlined dropdownIcon" aria-hidden="true">expand_more</span>
     </button>
-    <button type="button" id="darkMode" class="configOption" aria-label="Dark mode"
+    <button type="button" id="download" class="configOption configUtility" data-editor="downloadMenu"
+      aria-label="Export" aria-controls="downloadMenu" aria-expanded="false" title="Export">
+      <span class="material-symbols-outlined" aria-hidden="true">download</span>
+      <span class="configLabel">Export</span>
+      <span class="material-symbols-outlined dropdownIcon" aria-hidden="true">expand_more</span>
+    </button>
+    <button type="button" id="darkMode" class="configOption configUtility" aria-label="Dark mode"
       aria-pressed="false" title="Dark mode">
       <span class="material-symbols-outlined" aria-hidden="true">dark_mode</span>
+      <span class="configLabel">Dark mode</span>
     </button>
-    <div class="historyBar" role="group" aria-label="Drawing history">
+    <button type="button" id="helpButton" class="configOption configUtility" aria-label="Help (opens in a new window)" title="Help">
+      <span class="material-symbols-outlined" aria-hidden="true">help</span>
+      <span class="configLabel">Help</span>
+    </button>
+    <div class="historyBar" role="group" aria-label="Selection and drawing history">
+      <button type="button" id="select" class="historyButton" data-editor="selectEditor"
+        aria-label="Select" aria-controls="selectEditor" aria-expanded="false" title="Select">
+        <span class="material-symbols-outlined" aria-hidden="true">arrow_selector_tool</span>
+      </button>
       <button type="button" id="undoButton" class="historyButton" aria-label="Undo" title="Undo" disabled>
         <span class="material-symbols-outlined" aria-hidden="true">undo</span>
       </button>
@@ -842,9 +878,6 @@
         <span class="material-symbols-outlined" aria-hidden="true">delete</span>
       </button>
     </div>
-    <button type="button" id="helpButton" class="configOption" aria-label="Help (opens in a new window)" title="Help">
-      <span class="material-symbols-outlined" aria-hidden="true">help</span>
-    </button>
   </nav>
   <!-- SignalMaker / SignMaker v2.2 searchable icon selector (GPL-3.0). -->
   <dialog id="signPicker" aria-labelledby="signPickerTitle">

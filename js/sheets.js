@@ -229,8 +229,9 @@
     function saveFailed(error) {
       status.textContent = `Couldn't save sheets for next time: ${error?.message || "storage unavailable"}.`;
     }
-    function scheduleSave(sheet) {
+    function scheduleSave(sheet, { immediate = false } = {}) {
       if (sheet) pendingSaves.add(sheet);
+      if (immediate) return flushSaves();
       clearTimeout(saveTimer);
       saveTimer = setTimeout(flushSaves, SAVE_DELAY);
     }
@@ -242,6 +243,7 @@
       const task=transact("readwrite",transaction=>{
         const store=transaction.objectStore("sheets");saving.forEach(sheet=>store.put(sheet.data,sheet.id));
         if(meta)transaction.objectStore("meta").put(meta,"app");
+        transaction.commit?.();
       });
       if(strict)return task;
       return task.catch(saveFailed);
@@ -894,7 +896,7 @@
       sheets: window.StripeMaker.sheets,
       report,
       onRestore(changed) {
-        changed.forEach(scheduleSave);
+        changed.forEach(sheet => scheduleSave(sheet));
         renderList();
         document.dispatchEvent(new CustomEvent("sheethistory"));
       },

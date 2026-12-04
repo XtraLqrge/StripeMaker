@@ -9,9 +9,10 @@ const intersections = fs.readFileSync('js/intersections.js', 'utf8');
 test('uniform cross sections exactly match sampling every station, with profiles and tapers falling back', () => {
   const source = elements.slice(elements.indexOf('    function buildShape('), elements.indexOf('    // Taper settings per lane end'));
   const globals = { window: { StripeMaker: { roadWidths: require('../js/road-widths.js') } },
+    inchesToPixels: (s,n) => n/s.inchesPerPixel, PAVEMENT_MARGIN_INCHES: 8,
     feetToPixels: (s,n) => n*12/s.inchesPerPixel, unit: p => { const n=Math.hypot(p.x,p.y)||1;return {x:p.x/n,y:p.y/n}; } };
   const optimized = vm.createContext(globals), sampled = vm.createContext({...globals});
-  vm.runInContext(source,optimized); vm.runInContext(source.replace('const uniform = !tapers.size','const uniform = false && !tapers.size'),sampled);
+  vm.runInContext(source,optimized); vm.runInContext(source.replace('const uniform =','const uniform = false &&'),sampled);
   const line=Array.from({length:101},(_,i)=>({x:i*12.345,y:Math.sin(i/20)*100}));
   for(let n=1;n<=8;n++)for(const mode of ['uniform','wide','ends','profile','gap','taper']) {
     const road={id:1,lanes:n,laneWidth:12,ends:[{joint:1},{joint:2}],laneTypes:{0:{type:'bike',width:5}}};

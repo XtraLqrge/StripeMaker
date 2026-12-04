@@ -204,7 +204,7 @@
     const road = key.match(/^r:(\d+):0$/)?.[1], center = road != null && registry?.sheet === sheet ? registry.centers?.get(+road) : null;
     return lines.some(l => { const k = keyOf(l.on ?? {}); return k === key || (center && k === center.key); });
   };
-  function pieces(sheet, key, length, base, hide = [], swaps = []) {
+  function pieces(sheet, key, length, base, hide = [], swaps = [], defaults = []) {
     let out = replaced(sheet, key) ? [] : [{ a: 0, b: length, line: base }];
     const cut = (a, b, line) => {
       const next = [];
@@ -216,6 +216,7 @@
       next.push({ a, b, line });
       out = next.sort((x, y) => x.a - y.a);
     };
+    if (base && !replaced(sheet, key)) for (const { a, b, line } of defaults) cut(a, b, line);
     const road = key?.match(/^r:(\d+):0$/)?.[1];
     const center = road != null && registry?.centers.get(+road);
     for (const line of sheet.lines ?? []) {
@@ -231,6 +232,12 @@
     for (const { a, b, line } of swaps) cut(a, b, line);
     return out.filter(p => p.line && p.b - p.a > 1e-6);
   }
+  const pathData = points => `M${points.map(p => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join('L')}`;
+  function dashPattern(dash, line) {
+    if (!dash || line.style !== 'skip' || !line.dashScale) return dash;
+    const scale = line.dashScale;
+    return { on: dash.on * scale, off: dash.off * scale, start: dash.start * scale };
+  }
   function paint(sheet, points, line, distance, parent, polygons = [], options = {}, extra = {}) {
     if (line.style === 'custom' && line.custom?.image) { paintImageLine(sheet, points, line, distance, parent); return; }
     const k = ppf(sheet), toPx = inches => inches / sheet.inchesPerPixel;
@@ -245,9 +252,10 @@
       const parts = polygons.length ? app.markingTrim.trim(path, polygons) : [{ points: path, distance: 0 }];
       for (const part of parts) {
         if (part.points.length < 2) continue;
-        const attrs = { class: 'roadMarking', d: `M${part.points.map(p => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join('L')}${closed && !polygons.length ? 'Z' : ''}`,
-          stroke: stripe.color, 'stroke-width': toPx(stripe.width), ...(options.edge ? { 'data-edge': '1' } : {}), ...extra };
-        const dash = S.dashAttributes(stripe.dash, distance + part.distance / k, k);
+        const attrs = { class: 'roadMarking', d: `${pathData(part.points)}${closed && !polygons.length ? 'Z' : ''}`,
+          stroke: stripe.color, 'stroke-width': toPx(stripe.width), ...(options.edge ? { 'data-edge': '1' } : {}),
+          ...(options.inner ? { 'data-inner-edge': '1' } : {}), ...extra };
+        const dash = S.dashAttributes(dashPattern(stripe.dash, line), distance + part.distance / k, k);
         if (dash) Object.assign(attrs, { 'stroke-dasharray': dash.array, 'stroke-dashoffset': dash.offset.toFixed(2) });
         svg('path', attrs, parent);
       }
@@ -296,10 +304,47 @@
     if (!target && (hide.length || swaps.length) && base) target = local();
     if (!target) { if (base) paint(sheet, points, base, 0, parent, polygons, options); return; }
     const start = target.key ? phase(key) : 0, k = ppf(sheet);
-    for (const p of pieces(sheet, key, target.length, base, hide, swaps)) {
+    const stations = options.stations?.length === target.along.length ? options.stations : null;
+    const transfer = (s, from, to) => {
+      let lo = 1, hi = from.length - 1;
+      while (lo < hi) { const i = (lo + hi) >> 1; if (from[i] < s) lo = i + 1; else hi = i; }
+      const f = (s - from[lo - 1]) / (from[lo] - from[lo - 1] || 1);
+      return to[lo - 1] + (to[lo] - to[lo - 1]) * f;
+    };
+    const defaults = stations ? (options.taperLines ?? []).map(({ a, b, line }) => ({
+      a: transfer(a, stations, target.along), b: transfer(b, stations, target.along), line,
+    })) : [];
+    for (const p of pieces(sheet, key, target.length, base, hide, swaps, defaults)) {
       // Default lines stay off the travel lanes of roads joined to them; a line
       // placed by hand is drawn where it was placed.
-      const user = p.line !== base && !p.line.gore;
+      const user = p.line !== base && !p.line.gore && !defaults.some(entry => entry.line === p.line);
+      if (!user && p.line === base && base?.style === 'skip' && stations && options.alignPhase != null) {
+        const phaseDistance = options.alignPhase;
+        if (stations.every((s, i) => Math.abs(s - target.along[i]) < .02)) {
+          paint(sheet, slice(target, p.a, p.b), base, (phaseDistance + p.a) / k, parent, polygons, options);
+        } else {
+          const a = transfer(p.a, target.along, stations), b = transfer(p.b, target.along, stations);
+          const [stripe] = S.stripes(base);
+          const dash = dashPattern(stripe.dash, base);
+          const on = dash.on * k, period = (dash.on + dash.off) * k;
+          const contrast = [];
+          const section = (from, to) => slice(target, transfer(Math.max(from, a), stations, target.along),
+            transfer(Math.min(to, b), stations, target.along));
+          for (let s = Math.floor((a + phaseDistance) / period) * period - phaseDistance; s < b; s += period) {
+            if (s + on > a) paint(sheet, section(s, s + on),
+              { ...base, style: 'solid' }, 0, parent, polygons, options, { 'data-aligned-skip': '1' });
+            if (stripe.color !== S.COLORS.white || s + 2 * on <= a || s + on >= b) continue;
+            // Record the next equal-length interval in the same station
+            // coordinates so bridge contrast stays in step around curves.
+            const tail = section(s + on, s + 2 * on);
+            const parts = polygons.length ? app.markingTrim.trim(tail, polygons) : [{ points: tail }];
+            for (const { points } of parts) if (points.length >= 2) contrast.push(pathData(points));
+          }
+          if (contrast.length) svg('g', { 'data-bridge-contrast': contrast.join(''),
+            'data-contrast-width': stripe.width / sheet.inchesPerPixel }, parent);
+        }
+        continue;
+      }
       paint(sheet, slice(target, p.a, p.b).map(q=>app.itemTransform.apply(p.line,q)), p.line, (start + p.a) / k, parent, user ? [] : polygons, user && p.line.on?.k === 'C' ? {} : options);
     }
   }
@@ -363,9 +408,10 @@
     }
     return out.filter(r => r.b - r.a > 1e-6).map(({ a, b, line }) => ({ a, b, line }));
   }
-  function drawMovementLines(sheet, parent) {
+  function drawMovementLines(sheet, parent, accepts = on =>
+    !(sheet.intersections ?? []).some(item => item.id === on.intersection && (item.level ?? 1) > 1)) {
     if (registry?.sheet !== sheet) return;
-    const keys = new Set((sheet.lines ?? []).map(l => keyOf(l.on)).filter(k => k.startsWith('m:')));
+    const keys = new Set((sheet.lines ?? []).filter(l => accepts(l.on)).map(l => keyOf(l.on)).filter(k => k.startsWith('m:')));
     for (const key of keys) drawTarget(sheet, key, registry.targets.get(key).points, null, parent);
   }
 

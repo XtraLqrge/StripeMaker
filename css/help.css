@@ -1,7 +1,7 @@
 /* Help window (help.html): a macOS user guide's layout (table of contents on
    the left; Back, Forward, Home, title, and Search above the topic) built from
    SignalMaker's own pieces: editor panel and title bar, square history
-   buttons, Inter/Overpass, and the blue light/dark palette. */
+   buttons, Inter, and the blue light/dark palette. */
 :root[data-theme="light"] { --helpLink: rgb(0 62 196); }
 :root[data-theme="dark"] { --helpLink: rgb(160 196 255); }
 
@@ -15,7 +15,7 @@ body.helpPage { overflow: hidden; }
 }
 
 /* Table of contents. */
-.helpSidebar { min-height: 0; overflow-y: auto; padding: 0.25rem 0.25rem 0.75rem 0; font-family: "Overpass", sans-serif; }
+.helpSidebar { min-height: 0; overflow-y: auto; padding: 0.25rem 0.25rem 0.75rem 0; font-family: "Inter", sans-serif; }
 .helpToc, .helpToc ul { margin: 0; padding: 0; list-style: none; }
 .helpToc ul { padding-left: 0.75rem; }
 .helpTocItem {
@@ -26,7 +26,7 @@ body.helpPage { overflow: hidden; }
   margin: 0.05rem 0;
   padding: 0.3rem 0.5rem 0.3rem 1.1rem;
   background: transparent;
-  font-family: "Overpass", sans-serif;
+  font-family: "Inter", sans-serif;
   font-size: 0.7rem;
   font-weight: 500;
   line-height: 1.3;
@@ -45,18 +45,18 @@ body.helpPage { overflow: hidden; }
 .helpNav { display: flex; gap: 0.12rem; }
 .helpToolbar .historyButton { width: 1.6rem; min-width: 1.6rem; height: 1.6rem; }
 .helpToolbar .historyButton .material-symbols-outlined { font-size: 1.1rem; }
-.helpGuideTitle { flex: 1 1 auto; min-width: 0; margin: 0 0.25rem; overflow: hidden; font-family: "Overpass", sans-serif; font-size: 16px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.helpGuideTitle { flex: 1 1 auto; min-width: 0; margin: 0 0.25rem; overflow: hidden; font-family: "Inter", sans-serif; font-size: 16px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .helpSearch { position: relative; flex: 0 1 13rem; min-width: 6rem; }
 .helpToolbar .helpSearch .material-symbols-outlined { position: absolute; top: 50%; left: 0.35rem; transform: translateY(-50%); font-size: 16px; opacity: 0.7; pointer-events: none; }
 #helpSearch { width: 100%; height: 1.6rem; padding: 0.25rem 0.4rem 0.25rem 1.5rem; font-size: 0.7rem; }
 
 .helpMain .helpScroll { flex: 1; min-height: 0; max-height: none; overflow-y: auto; padding: 1.25rem 2rem 2rem; font-size: 0.8rem; }
 .helpArticle { max-width: 34rem; line-height: 1.6; }
-.helpTopicTitle { margin: 0 0 0.75rem; font-family: "Overpass", sans-serif; font-size: 1.3rem; font-weight: 600; line-height: 1.2; }
+.helpTopicTitle { margin: 0 0 0.75rem; font-family: "Inter", sans-serif; font-size: 1.3rem; font-weight: 600; line-height: 1.2; }
 .helpTopicTitle:focus, .helpTopicTitle:focus-visible { outline: none; }
-.helpArticle h2 { margin: 0 0 0.5rem; font-family: "Overpass", sans-serif; font-size: 0.9rem; font-weight: 600; }
+.helpArticle h2 { margin: 0 0 0.5rem; font-family: "Inter", sans-serif; font-size: 0.9rem; font-weight: 600; }
 .helpArticle p { margin: 0 0 0.75rem; }
-.helpArticle p.lead { font-family: "Overpass", sans-serif; font-size: 1rem; line-height: 1.4; }
+.helpArticle p.lead { font-family: "Inter", sans-serif; font-size: 1rem; line-height: 1.4; }
 .helpArticle ol, .helpArticle ul { margin: 0 0 0.9rem; padding-left: 1.4rem; }
 .helpArticle li { margin: 0 0 0.6rem; padding-left: 0.15rem; }
 .helpArticle li > p { margin: 0.4rem 0 0; }

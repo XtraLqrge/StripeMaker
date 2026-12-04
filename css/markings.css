@@ -89,7 +89,7 @@
 
 /* SignalMaker's indication fieldsets, scoped to the spawn route list. */
 .simulatorRouteRow { min-width: 0; margin: 0.6rem 0 0; padding: 0.4rem; border: 1px solid rgba(var(--baseColor), 0.45); }
-.simulatorRouteRow legend { padding: 0 0.25rem; font-family: "Overpass", sans-serif; font-size: 0.8rem; font-weight: 600; }
+.simulatorRouteRow legend { padding: 0 0.25rem; font-family: "Inter", sans-serif; font-size: 0.8rem; font-weight: 600; }
 
 /* Keep simulator sprites and handles beneath SignalMaker's editor panels. */
 #workspace.simulatorActive #previewStage { isolation: isolate; }

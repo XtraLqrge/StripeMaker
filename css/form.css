@@ -1,3 +1,8 @@
+:root {
+  --config-bar-width: 10rem;
+  --config-bar-space: 2.25rem;
+}
+
 button {
   display: flex;
   appearance: none;
@@ -21,10 +26,27 @@ button {
   max-width: calc(100vw - 1rem);
   background: var(--hotbarColor);
   position: fixed;
-  bottom: 1rem;
   left: 50%;
   transform: translateX(-50%);
   z-index: 2;
+}
+
+#configBar[data-position="bottom"] { bottom: 1rem; }
+#configBar[data-position="top"] { top: calc(var(--site-nav-height) + 0.5rem); }
+#configBar:not([data-position="right"]) { overflow-x: auto; scrollbar-width: thin; }
+#configBar .material-symbols-outlined { flex: 0 0 1em; width: 1em; overflow: hidden; }
+#configBar[data-position="right"] {
+  top: calc(50% + var(--site-nav-height) / 2);
+  right: 1rem;
+  left: auto;
+  transform: translateY(-50%);
+  width: var(--config-bar-width);
+  max-height: calc(100dvh - var(--site-nav-height) - 1rem);
+  flex-direction: column;
+  align-items: stretch;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .configOption {
@@ -36,7 +58,7 @@ button {
   padding: 0.25rem;
   background: rgba(var(--baseColor), 0.25);
   color: var(--textColor);
-  font-family: "Overpass", sans-serif;
+  font-family: "Inter", sans-serif;
   font-size: 0.75rem;
   font-weight: 500;
   line-height: 1;
@@ -52,6 +74,23 @@ button {
 .configOption:not(.selected):not(:disabled):hover { background: var(--hoverColor); }
 .configOption:focus-visible { outline: 2px solid var(--textColor); outline-offset: 2px; }
 .configOption:disabled { cursor: default; opacity: 0.5; }
+
+#configBar[data-position="right"] .configOption {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 0.4rem;
+  padding: 0.45rem 0.5rem;
+}
+#configBar[data-position="right"] .configOption .dropdownIcon { margin-left: auto; }
+#configBar[data-position="right"] .configUtility { background: var(--selectedColor); }
+#configBar[data-position="right"] .configUtility:not(.selected):hover { background: var(--hoverColor); }
+#configBar:not([data-position="right"]) .configUtility {
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+}
+#configBar:not([data-position="right"]) .configUtility .configLabel,
+#configBar:not([data-position="right"]) .configUtility .dropdownIcon { display: none; }
 
 /* SignalMaker's bottom-toolbar history controls. */
 .historyBar {
@@ -77,10 +116,12 @@ button {
   transition: 0.15s ease-in-out;
 }
 .historyButton:hover:enabled { background: var(--hoverColor); }
-.historyButton .material-symbols-outlined { font-size: 1rem; line-height: 1; }
+.historyButton .material-symbols-outlined { flex: 0 0 1em; width: 1em; overflow: hidden; pointer-events: none; font-size: 1rem; line-height: 1; }
 :root[data-theme="dark"] .historyButton { background: rgba(var(--baseColor), 0.1); }
 :root[data-theme="dark"] .historyButton:hover:enabled { background: var(--hoverColor); }
 .historyButton:focus-visible { outline: 2px solid var(--textColor); outline-offset: 2px; }
+.historyButton.selected { background: var(--selectedColor); }
+#configBar[data-position="right"] .historyBar { padding-block: 0.15rem; }
 .historyButton:disabled { cursor: default; opacity: 0.5; }
 
 .modals {
@@ -88,6 +129,14 @@ button {
   inset: calc(var(--site-nav-height) + 1.5rem) auto auto 1.5rem;
   width: fit-content;
   max-width: min(80vh, calc(100vw - 3rem));
+}
+
+:root[data-config-position="right"] .modals {
+  max-width: min(80vh, calc(100vw - var(--config-bar-width) - 2rem));
+}
+:root[data-config-position="right"] .editor { min-width: min(45vh, calc(100vw - var(--config-bar-width) - 2rem)); max-width: 100%; }
+:root[data-config-position="top"] .modals {
+  top: calc(var(--site-nav-height) + var(--config-bar-space) + 1rem);
 }
 
 .editor {
@@ -132,7 +181,7 @@ button {
   padding: 0.5rem;
   background-color: var(--hotbarColor);
   box-shadow: 0 0.35rem 0.8rem rgba(0, 0, 0, 0.2);
-  font-family: "Overpass", sans-serif;
+  font-family: "Inter", sans-serif;
   z-index: 3;
 }
 
@@ -140,30 +189,43 @@ button {
 .headsMenu p { margin-top: 0.5rem; font-size: 0.75rem; }
 
 @media (max-width: 768px) {
-  #configBar {
+  :root { --config-bar-width: 7.4rem; }
+
+  #configBar:not([data-position="right"]) {
     left: 0;
     right: 0;
-    bottom: 0;
     width: 100%;
     max-width: 100%;
     transform: none;
     overflow-x: auto;
-    padding: 0.4rem 0.5rem calc(0.4rem + env(safe-area-inset-bottom));
+    padding: 0.35rem max(0.5rem, env(safe-area-inset-right)) 0.35rem max(0.5rem, env(safe-area-inset-left));
     scrollbar-width: none;
   }
+  #configBar[data-position="bottom"] { bottom: 0; padding-bottom: calc(0.35rem + env(safe-area-inset-bottom)); }
+  #configBar[data-position="top"] { top: var(--site-nav-height); }
+  #configBar[data-position="right"] { right: max(0.25rem, env(safe-area-inset-right)); gap: 0.15rem; }
+  #configBar[data-position="right"] .configOption { font-size: 0.6rem; gap: 0.25rem; padding: 0.35rem 0.25rem; }
+  #configBar[data-position="right"] .configOption .material-symbols-outlined { font-size: 0.85rem; }
+  #configBar[data-position="right"] .configOption .dropdownIcon { display: none; }
 
   #configBar::-webkit-scrollbar { display: none; }
-  .configLabel, .configOption .dropdownIcon { display: none; }
+  #configBar:not([data-position="right"]) .configLabel,
+  #configBar:not([data-position="right"]) .configOption .dropdownIcon { display: none; }
   .configOption { min-width: 1.5rem; }
 
   .modals {
-    inset: auto 0 calc(3.2rem + env(safe-area-inset-bottom));
+    inset: auto 0 calc(var(--config-bar-space) + 0.4rem);
     width: 100%;
     max-width: 100%;
   }
 
   .editor { width: 100%; min-width: 0; max-width: 100%; }
   .editorContent { max-height: 48dvh; padding: 0.75rem; }
+  :root[data-config-position="top"] .modals { bottom: auto; }
+  :root[data-config-position="right"] .modals { right: auto; bottom: 0.5rem; max-width: calc(100vw - var(--config-bar-width) - 0.75rem); }
+  :root[data-config-position="right"] .editor { min-width: 0; }
+  :root[data-config-position="right"] .editor .fieldRow > label { flex: 0 0 42%; overflow-wrap: anywhere; }
+  :root[data-config-position="right"] .editor .headActions { flex-wrap: wrap; }
 }
 
 /* Action instructions fixed at the top right; original live regions stay readable
@@ -183,6 +245,9 @@ button {
   overflow-wrap: anywhere;
   pointer-events: none;
   user-select: none;
+}
+:root[data-config-position="top"] #actionInstruction {
+  top: calc(var(--site-nav-height) + var(--config-bar-space) + 0.75rem);
 }
 .actionInstructionSource {
   position: absolute !important;
